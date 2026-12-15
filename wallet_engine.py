@@ -22,6 +22,7 @@ _RWA_INDEX_TTL = 86400.0
 
 PRESET_WALLETS: List[Dict[str, str]] = [
     {"label": "xStocks Trader", "address": "4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs", "tag": "RWA + DeFi"},
+    {"label": "Airdrop Spam Magnet", "address": "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY", "tag": "Public toly.sol"},
     {"label": "Arcanum Treasury", "address": "BAmrEKjoF5HZjhWtkkMLtgGRQ4WXRKtn7YSxpDUpkh5y", "tag": "Fleet Wallet"},
 ]
 

@@ -46,7 +46,7 @@ The base `/onchain/wallets/*`, `/onchain/networks/solana/*`, and `/rwas/issuers/
 
 ## How CoinGecko API Is Used
 
-All CoinGecko calls run server-side in [`wallet_engine.py`](wallet_engine.py) with a 60s in-memory cache, concurrency semaphore, and base58 address validation in [`server.py`](server.py). Zero silent fallbacks: if no Analyst credential is set or CoinGecko returns `401`, the UI shows a clear banner.
+All CoinGecko calls run server-side in [`wallet_engine.py`](wallet_engine.py) with a 60s in-memory cache, concurrency semaphore, and strict 32-byte base58 address validation in [`server.py`](server.py). Zero silent fallbacks (covered by `tests/test_server.py`): if no Analyst credential is set or CoinGecko returns `401`, the UI shows a clear banner.
 
 | Endpoint | Purpose |
 | --- | --- |
