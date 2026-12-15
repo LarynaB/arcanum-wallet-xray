@@ -47,6 +47,10 @@
   footer a { color:var(--cg); font-weight:700; text-decoration:none; }
   #toast-box { position:fixed; bottom:20px; right:20px; z-index:999; padding:10px 16px; border-radius:10px; background:#0f1b33; border:1px solid rgba(56,189,248,0.55); color:#e2e8f0; font-size:12.5px; font-weight:600; box-shadow:0 10px 28px rgba(0,0,0,0.45); opacity:0; transform:translateY(8px); pointer-events:none; transition:opacity 0.2s ease, transform 0.2s ease; }
   #toast-box.show { opacity:1; transform:translateY(0); }
+  .holding-row { cursor:pointer; transition:background 0.15s ease, box-shadow 0.15s ease; }
+  .holding-row:hover { background:rgba(56,189,248,0.10); box-shadow:inset 3px 0 0 var(--cyan); }
+  .click-hint { font-size:10px; font-family:var(--mono); color:var(--cyan); opacity:0; transition:opacity 0.15s ease; margin-left:6px; padding:1px 6px; border-radius:4px; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.35); }
+  .holding-row:hover .click-hint { opacity:1; }
   @media (max-width:900px) { .kpi-grid { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
@@ -351,8 +355,8 @@ async function loadWallet() {
         const flagsEsc = escHtml((x.safety_flags || []).join(', '));
         const safeCell = strSafeCell(x, flagsEsc);
         const rowId = 'exp_' + mClean;
-        return `<tr class="holding-row" data-row-id="${rowId}" data-address="${mClean}" style="cursor:pointer;" title="Click to expand 7d price chart &amp; details">
-          <td>${logo}<b>${symEsc}</b>${rwaTag} <span style="color:var(--muted);font-size:11px;">▾</span><br><span style="color:var(--muted);font-size:11px;">${nameEsc}</span></td>
+        return `<tr class="holding-row" data-row-id="${rowId}" data-address="${mClean}" title="Click me to open/close 7d chart &amp; details">
+          <td>${logo}<b>${symEsc}</b>${rwaTag} <span class="click-hint">click me ▾</span><br><span style="color:var(--muted);font-size:11px;">${nameEsc}</span></td>
           <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
           <td class="num">${fmtPx(x.price_usd)}</td>
           <td class="num"><b>${fmtUsd(x.value_usd)}</b></td>
@@ -419,6 +423,13 @@ async function loadWallet() {
   document.getElementById('trace-list').innerHTML = (d.api_calls || []).map(c =>
     `<span class="trace-chip">[${c.id}] ${c.label} · HTTP ${c.status} (${c.latency_ms}ms)</span>`
   ).join('');
+
+  // Auto-open the top popular/trusted holding so the 7d chart & 2x2 drawer are immediately visible
+  const firstPopular = rows.find(x => !x.thin_liquidity_trap && x.address) || rows[0];
+  if (firstPopular && firstPopular.address) {
+    const mFirst = safeMint(firstPopular.address);
+    toggleRow('exp_' + mFirst, mFirst);
+  }
 }
 
 function strSafeCell(x, flagsEsc) {
