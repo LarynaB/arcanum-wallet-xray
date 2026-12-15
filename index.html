@@ -186,13 +186,12 @@ function showToast(msg) {
 }
 
 async function connectPhantom() {
-  showToast('Attempting to connect to Phantom wallet...');
+  const b = document.getElementById('auth-banner');
+  b.textContent = 'Attempting to connect to Phantom wallet...';
+  b.style.display = 'block';
   const p = (window.phantom && window.phantom.solana) || (window.solana && window.solana.isPhantom ? window.solana : null);
   if (!p) {
-    const b = document.getElementById('auth-banner');
-    b.innerHTML = 'Phantom wallet not found in this browser. <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;margin-left:6px;">Install Phantom Wallet ↗</a> (or paste any Solana address above).';
-    b.style.display = 'block';
-    showToast('Phantom not detected — install Phantom or paste an address');
+    b.innerHTML = 'Attempted Phantom connect — Phantom wallet not found in this browser. <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;margin-left:6px;">Install Phantom Wallet ↗</a> (or paste any Solana address below).';
     return;
   }
   try {
@@ -204,9 +203,9 @@ async function connectPhantom() {
     showToast(`Connected Phantom: ${pub.slice(0,4)}...${pub.slice(-4)} ✓`);
     loadWallet();
   } catch (e) {
-    const msg = (e && e.message) ? e.message : 'Phantom connection cancelled.';
-    showBanner(`Phantom: ${msg}`);
-    showToast(`Phantom: ${msg}`);
+    const msg = escHtml((e && e.message) ? e.message : 'Phantom connection cancelled.');
+    b.innerHTML = `Attempted Phantom connect — ${msg}. Unlock Phantom, <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Install Phantom Wallet ↗</a>, or paste any Solana address below.`;
+    b.style.display = 'block';
   }
 }
 
