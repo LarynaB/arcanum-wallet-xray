@@ -62,6 +62,7 @@
   </div>
 
   <div id="auth-banner" style="display:none;margin-bottom:14px;padding:12px 16px;border-radius:10px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.45);color:#fecaca;font-size:13px;font-weight:600;"></div>
+  <div id="warn-banner" style="display:none;margin-bottom:14px;padding:10px 14px;border-radius:10px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.45);color:#fde68a;font-size:12.5px;font-weight:600;"></div>
 
   <div class="card">
     <div class="input-row">
@@ -140,7 +141,7 @@
   </div>
 
   <footer>
-    Not financial advice. Data may be delayed. Powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>.
+    Exit Liquidity, Wallet Health Score and risk flags are Arcanum calculations, not CoinGecko data. Not financial advice. Data may be delayed. Powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>.
   </footer>
 </div>
 
@@ -202,6 +203,18 @@ async function toggleRow(rowId, mint) {
   } catch { chEl.textContent = 'Error loading 7d chart.'; }
 }
 
+document.getElementById('holdings-rows').addEventListener('click', (ev) => {
+  const tr = ev.target.closest('tr.holding-row');
+  if (!tr) return;
+  const rid = tr.getAttribute('data-row-id');
+  const addr = tr.getAttribute('data-address');
+  if (rid && addr) toggleRow(rid, addr);
+});
+
+const urlW = new URLSearchParams(window.location.search).get('w');
+if (urlW && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(urlW.trim())) {
+  document.getElementById('wallet-input').value = urlW.trim();
+}
 loadWallet();
 }
 
@@ -254,6 +267,18 @@ async function toggleRow(rowId, mint) {
   } catch { chEl.textContent = 'Error loading 7d chart.'; }
 }
 
+document.getElementById('holdings-rows').addEventListener('click', (ev) => {
+  const tr = ev.target.closest('tr.holding-row');
+  if (!tr) return;
+  const rid = tr.getAttribute('data-row-id');
+  const addr = tr.getAttribute('data-address');
+  if (rid && addr) toggleRow(rid, addr);
+});
+
+const urlW = new URLSearchParams(window.location.search).get('w');
+if (urlW && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(urlW.trim())) {
+  document.getElementById('wallet-input').value = urlW.trim();
+}
 loadWallet();
   } catch (e) {
     showBanner('Phantom connection cancelled.');
@@ -277,9 +302,10 @@ function copyWalletCard(btn) {
   const lines = [
     `🔎 Arcanum Wallet X-Ray (${d.address.slice(0,4)}...${d.address.slice(-4)} on @solana)`,
     `• Trusted Total: ${fmtUsd(d.total_usd)} (${d.change_24h_pct >= 0 ? '+' : ''}${d.change_24h_pct}% 24h) | Filtered ${d.excluded_count || 0} illiquid/spam`,
-    `• Wallet Health: ${h.score}/100 (Grade ${h.grade}) | Exit Liquidity Traps: ${h.trapped_count || 0}${traps.length ? ` (${traps.map(t => `${t.symbol} ${t.bag_of_pool_pct}% of pool`).join(', ')})` : ''}`,
-    `• All-Time PnL: Realized ${pnl.realized_usd >= 0 ? '+' : '-'}${fmtUsd(Math.abs(pnl.realized_usd || 0))} | Unrealized ${pnl.unrealized_usd >= 0 ? '+' : '-'}${fmtUsd(Math.abs(pnl.unrealized_usd || 0))}`,
+    `• Wallet Health: ${h.score}/100 (Grade ${h.grade}) | Exit Liquidity Traps: ${h.trapped_count || 0}${traps.length ? ` (${traps.map(t => `${t.symbol} ${t.bag_of_pool_pct}% of all-pool liquidity`).join(', ')})` : ''}`,
+    `• All-Time PnL: ${d.pnl_available && pnl ? `Realized ${pnl.realized_usd >= 0 ? '+' : '-'}${fmtUsd(Math.abs(pnl.realized_usd || 0))} | Unrealized ${pnl.unrealized_usd >= 0 ? '+' : '-'}${fmtUsd(Math.abs(pnl.unrealized_usd || 0))}` : 'Unavailable'}`,
     `• Tokenized RWAs: ${fmtUsd(rwa.value_usd || 0)} (${rwa.wallet_pct || 0}% of wallet)`,
+    `• Permalink: https://arcanumfleet.tech/xray?w=${d.address}`,
     `Data powered by @coingecko_api`
   ];
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
@@ -307,6 +333,12 @@ async function loadWallet() {
     return;
   }
   showBanner('');
+  const wb = document.getElementById('warn-banner');
+  if (wb) {
+    const ws = d.warnings || [];
+    wb.textContent = ws.length ? 'Notice: ' + ws.join(' · ') : '';
+    wb.style.display = ws.length ? 'block' : 'none';
+  }
   lastWalletData = d;
   document.getElementById('ts-pill').textContent = 'UTC ' + (d.scanned_at || '').slice(11, 19);
   document.getElementById('addr-pill').textContent = `${addr.slice(0,6)}...${addr.slice(-4)}`;
@@ -358,12 +390,14 @@ async function loadWallet() {
   document.getElementById('holdings-rows').innerHTML = rows.length
     ? rows.map(x => {
         const badge = x.exit_risk === 'liquid'
-          ? `<span class="badge b-ok">Liquid (${x.bag_of_pool_pct}% of reserves)</span>`
+          ? `<span class="badge b-ok">Liquid (${x.bag_of_pool_pct}% of all-pool liquidity)</span>`
           : (x.exit_risk === 'slippage_risk'
-              ? `<span class="badge b-warn">Slippage (${x.bag_of_pool_pct}% of reserves)</span>`
-              : (x.exit_risk === 'unknown'
-                  ? `<span class="badge" style="color:var(--muted);border:1px solid var(--border);">Reserves n/a</span>`
-                  : `<span class="badge b-bad">${x.exit_risk === 'trapped' ? `Exit Trap (${x.bag_of_pool_pct}%)` : 'No DEX Reserves'}</span>`));
+              ? `<span class="badge b-warn">Slippage (${x.bag_of_pool_pct}% of all-pool liquidity)</span>`
+              : (x.exit_risk === 'thin_trap'
+                  ? `<span class="badge b-bad">Exit Trap (thin liquidity)</span>`
+                  : (x.exit_risk === 'unknown'
+                      ? `<span class="badge" style="color:var(--muted);border:1px solid var(--border);">Reserves n/a</span>`
+                      : `<span class="badge b-bad">${x.exit_risk === 'trapped' ? `Exit Trap (${x.bag_of_pool_pct}%)` : 'No DEX Reserves'}</span>`)));
         const mClean = safeMint(x.address);
         const symEsc = escHtml(x.symbol), nameEsc = escHtml(x.name), issEsc = escHtml(x.rwa_issuer || '');
         const rwaTag = x.is_rwa ? ` <span class="badge" style="background:rgba(56,189,248,.14);color:var(--cyan);border:1px solid rgba(56,189,248,.35);" title="Exact contract address match: ${issEsc}">RWA · ${issEsc}</span>` : '';
@@ -373,7 +407,7 @@ async function loadWallet() {
         const flagsEsc = escHtml((x.safety_flags || []).join(', '));
         const safeCell = strSafeCell(x, flagsEsc);
         const rowId = 'exp_' + mClean;
-        return `<tr style="cursor:pointer;" onclick="toggleRow('${rowId}', '${mClean}')" title="Click to expand 7d price chart &amp; details">
+        return `<tr class="holding-row" data-row-id="${rowId}" data-address="${mClean}" style="cursor:pointer;" title="Click to expand 7d price chart &amp; details">
           <td>${logo}<b>${symEsc}</b>${rwaTag} <span style="color:var(--muted);font-size:11px;">▾</span><br><span style="color:var(--muted);font-size:11px;">${nameEsc}</span></td>
           <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
           <td class="num">${fmtPx(x.price_usd)}</td>
@@ -480,6 +514,18 @@ async function toggleRow(rowId, mint) {
   } catch { chEl.textContent = 'Error loading 7d chart.'; }
 }
 
+document.getElementById('holdings-rows').addEventListener('click', (ev) => {
+  const tr = ev.target.closest('tr.holding-row');
+  if (!tr) return;
+  const rid = tr.getAttribute('data-row-id');
+  const addr = tr.getAttribute('data-address');
+  if (rid && addr) toggleRow(rid, addr);
+});
+
+const urlW = new URLSearchParams(window.location.search).get('w');
+if (urlW && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(urlW.trim())) {
+  document.getElementById('wallet-input').value = urlW.trim();
+}
 loadWallet();
 </script>
 </body>

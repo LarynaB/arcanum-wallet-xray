@@ -5,6 +5,7 @@ Data powered by CoinGecko API (server-side proxy; zero secrets in client code).
 """
 
 import asyncio
+import html
 import os
 import time
 from datetime import datetime, timezone
@@ -81,7 +82,7 @@ def compute_wallet_health(
     if not holdings or total_usd <= 0:
         return {"score": 0, "grade": "N/A", "trapped_count": excluded_traps, "stable_pct": 0.0, "top_holding_pct": 0.0}
     stable_usd = sum(h["value_usd"] for h in holdings if h.get("symbol", "").upper() in STABLE_SYMBOLS)
-    trapped_cnt = sum(1 for h in holdings if h.get("exit_risk") in ("trapped", "illiquid") and h["value_usd"] >= 10.0) + excluded_traps
+    trapped_cnt = sum(1 for h in holdings if h.get("exit_risk") in ("trapped", "illiquid", "thin_trap") and h["value_usd"] >= 10.0) + excluded_traps
     top_pct = round((max(h["value_usd"] for h in holdings) / total_usd) * 100.0, 1)
     stable_pct = round((stable_usd / total_usd) * 100.0, 1)
 
@@ -187,6 +188,7 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
             return {"ok": False, "error": f"Unable to fetch wallet balances (HTTP {st})", "code": st, "api_calls": api_calls}
 
         # Parse PnL summary + per-mint stats (no silent $0 fallback on failure)
+        warnings: List[str] = []
         pnl_ok = (st_pnl == 200) and isinstance(pnl_raw, dict)
         pnl_attrs = ((pnl_raw or {}).get("data") or {}).get("attributes") or {}
         pnl_summary: Optional[Dict[str, Any]] = None
@@ -196,7 +198,11 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
                 "unrealized_usd": round(_safe_float(pnl_attrs.get("total_unrealized_pnl_usd")), 2),
                 "total_assets_traded": int(pnl_attrs.get("total_tokens") or 0),
             }
+        else:
+            warnings.append(f"PnL unavailable (HTTP {st_pnl})")
         rwa_index_ok = bool(rwa_index)
+        if not rwa_index_ok:
+            warnings.append("RWA issuer index unavailable")
         pnl_by_mint: Dict[str, Dict[str, Optional[float]]] = {}
         for ps in (pnl_attrs.get("token_stats") or []):
             m_l = str(ps.get("address") or "").lower()
@@ -283,6 +289,10 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
             }
             if is_trusted and val_usd >= 0.01:
                 holdings.append(row)
+            elif liq_usd > 0 and liq_usd < 10_000.0 and val_usd >= 50.0:
+                row["exit_risk"] = "thin_trap"
+                row["thin_liquidity_trap"] = True
+                holdings.append(row)
             else:
                 excluded_items.append(row)
 
@@ -366,18 +376,22 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
     }
     checked_cnt = sum(1 for h in holdings if h["safety_checked"])
     failed_cnt = sum(1 for h in holdings if str(h.get("safety_status", "")).startswith("error_"))
+    if failed_cnt > 0:
+        warnings.append(f"Safety check failed for {failed_cnt} asset(s)")
     flagged_cnt = sum(1 for h in holdings if h["safety_checked"] and h["safety_flags"])
     safety_summary = {"checked": checked_cnt, "failed": failed_cnt, "with_flags": flagged_cnt}
-    # Include priced micro-cap low-liquidity bags (>= $10) as exit traps in Health Score
+    # Trusted total excludes thin_liquidity_trap bags (< $10K reserves), while Health Score counts them
+    trusted_total_usd = round(sum(h["value_usd"] for h in holdings if not h.get("thin_liquidity_trap")), 2)
     excluded_traps = sum(1 for x in excluded_items if x["value_usd"] >= 10.0 and x["pool_liquidity_usd"] > 0)
     health = compute_wallet_health(holdings, total_usd, excluded_traps=excluded_traps)
     return {
         "ok": True,
         "attribution": ATTRIBUTION,
-        "computed_metrics_note": "Exit Liquidity Reality Check & Wallet Health Score are Arcanum Fleet computed metrics from CoinGecko API data, not CoinGecko ratings.",
+        "computed_metrics_note": "Exit Liquidity, Wallet Health Score and risk flags are Arcanum calculations, not CoinGecko data.",
+        "warnings": warnings,
         "scanned_at": _utc_now(),
         "address": addr,
-        "total_usd": total_usd,
+        "total_usd": trusted_total_usd,
         "change_24h_usd": chg_24h_usd,
         "change_24h_pct": chg_24h_pct,
         "holding_count": len(holdings),
@@ -410,3 +424,41 @@ async def fetch_asset_ohlcv_7d(mint: str) -> Dict[str, Any]:
     ohlcv = (((raw.get("data") or {}).get("attributes")) or {}).get("ohlcv_list") or []
     pts = [[int(c[0]) * 1000, round(_safe_float(c[4]), 6)] for c in reversed(ohlcv) if len(c) >= 5 and _safe_float(c[4]) > 0]
     return {"ok": True, "mint": mint, "points": pts, "scanned_at": _utc_now()}
+
+
+def render_xray_card_svg(data: Dict[str, Any]) -> str:
+    """Render an escaped, shareable SVG Wallet X-Ray card for /xray/card/{address}."""
+    addr = str(data.get("address") or "")
+    short_addr = html.escape(f"{addr[:4]}...{addr[-4:]}" if len(addr) >= 8 else addr)
+    health = data.get("health") or {}
+    score = int(health.get("score") or 0)
+    grade = html.escape(str(health.get("grade") or "N/A"))
+    trapped_cnt = int(health.get("trapped_count") or 0)
+    total_usd = _safe_float(data.get("total_usd"))
+    traps = [h for h in (data.get("holdings") or []) if h.get("exit_risk") in ("trapped", "thin_trap", "illiquid")]
+    if traps:
+        top_t = traps[0]
+        top_trap_txt = html.escape(f"{top_t.get('symbol', 'ASSET')} ({top_t.get('bag_of_pool_pct', 0)}% of reserves)")
+    else:
+        top_trap_txt = "None detected"
+    grade_col = "#34d399" if score >= 70 else ("#fbbf24" if score >= 55 else "#fb7185")
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="800" height="420" viewBox="0 0 800 420">
+  <rect width="800" height="420" rx="18" fill="#060a14"/>
+  <rect x="16" y="16" width="768" height="388" rx="14" fill="#0d1424" stroke="#1e2c48" stroke-width="2"/>
+  <text x="44" y="66" fill="#e6edf7" font-family="Inter, sans-serif" font-size="26" font-weight="800">Arcanum <tspan fill="#38bdf8">Wallet X-Ray</tspan></text>
+  <text x="44" y="96" fill="#8ea2c2" font-family="monospace" font-size="15">SOLANA · {short_addr}</text>
+  <rect x="590" y="40" width="166" height="84" rx="12" fill="#111a2e" stroke="{grade_col}" stroke-width="2"/>
+  <text x="673" y="72" text-anchor="middle" fill="#8ea2c2" font-family="Inter, sans-serif" font-size="12" font-weight="700">HEALTH GRADE</text>
+  <text x="673" y="108" text-anchor="middle" fill="{grade_col}" font-family="monospace" font-size="30" font-weight="800">{grade} ({score}/100)</text>
+  <rect x="44" y="148" width="224" height="110" rx="10" fill="#111a2e" stroke="#1e2c48"/>
+  <text x="62" y="178" fill="#8ea2c2" font-family="Inter, sans-serif" font-size="12" font-weight="700">TRUSTED TOTAL</text>
+  <text x="62" y="222" fill="#ffffff" font-family="monospace" font-size="24" font-weight="800">${total_usd:,.0f}</text>
+  <rect x="288" y="148" width="224" height="110" rx="10" fill="#111a2e" stroke="#1e2c48"/>
+  <text x="306" y="178" fill="#8ea2c2" font-family="Inter, sans-serif" font-size="12" font-weight="700">EXIT LIQUIDITY TRAPS</text>
+  <text x="306" y="222" fill="{'#fb7185' if trapped_cnt > 0 else '#34d399'}" font-family="monospace" font-size="28" font-weight="800">{trapped_cnt}</text>
+  <rect x="532" y="148" width="224" height="110" rx="10" fill="#111a2e" stroke="#1e2c48"/>
+  <text x="550" y="178" fill="#8ea2c2" font-family="Inter, sans-serif" font-size="12" font-weight="700">TOP EXIT TRAP</text>
+  <text x="550" y="218" fill="#e6edf7" font-family="monospace" font-size="14" font-weight="700">{top_trap_txt}</text>
+  <text x="44" y="320" fill="#8ea2c2" font-family="Inter, sans-serif" font-size="13">Exit Liquidity, Wallet Health Score and risk flags are Arcanum calculations, not CoinGecko data.</text>
+  <text x="44" y="368" fill="#8dc63f" font-family="Inter, sans-serif" font-size="14" font-weight="700">Data powered by CoinGecko API · arcanumfleet.tech/xray</text>
+</svg>"""

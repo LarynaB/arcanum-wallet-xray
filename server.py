@@ -7,14 +7,14 @@ import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, Tuple
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
 import uvicorn
 
 try:
-    from wallet_engine import PRESET_WALLETS, fetch_asset_ohlcv_7d, fetch_wallet_balances
+    from wallet_engine import PRESET_WALLETS, fetch_asset_ohlcv_7d, fetch_wallet_balances, render_xray_card_svg
 except ImportError:
-    from .wallet_engine import PRESET_WALLETS, fetch_asset_ohlcv_7d, fetch_wallet_balances
+    from .wallet_engine import PRESET_WALLETS, fetch_asset_ohlcv_7d, fetch_wallet_balances, render_xray_card_svg
 
 app = FastAPI(title="Arcanum Wallet X-Ray — Solana Consumer Wallet", version="1.0.0")
 INDEX_PATH = Path(__file__).resolve().parent / "index.html"
@@ -42,8 +42,23 @@ async def _cached_call(cache_id: str, ttl: float, fn: Callable[[], Awaitable[Dic
 
 
 @app.get("/", response_class=HTMLResponse)
-async def home() -> str:
-    return INDEX_PATH.read_text(encoding="utf-8")
+async def home(w: str = "") -> str:
+    page = INDEX_PATH.read_text(encoding="utf-8")
+    clean_w = (w or "").strip()
+    if clean_w and BASE58_RE.match(clean_w):
+        og_tag = f'<meta property="og:image" content="https://arcanumfleet.tech/xray/card/{clean_w}" />'
+        page = page.replace("</head>", f"{og_tag}\n</head>", 1)
+    return page
+
+
+@app.get("/xray/card/{address}")
+async def api_card_svg(address: str) -> Response:
+    clean = (address or "").strip()
+    if not BASE58_RE.match(clean):
+        raise HTTPException(status_code=400, detail="Invalid Solana wallet address.")
+    data = await _cached_call(f"wallet:{clean}", CACHE_TTL_SEC, lambda: fetch_wallet_balances(clean))
+    svg = render_xray_card_svg(data if data.get("ok") else {"address": clean, "health": {"score": 0, "grade": "N/A", "trapped_count": 0}, "total_usd": 0.0, "holdings": []})
+    return Response(content=svg, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=60"})
 
 
 @app.get("/api/xray/presets")
