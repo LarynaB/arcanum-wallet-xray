@@ -1,7 +1,7 @@
 # Arcanum Wallet X-Ray
 
 **CoinGecko API × Superteam Solana "Long Tail" Hackathon — Track: Consumer Apps**  
-**Live App:** [https://arcanumfleet.tech/xray](https://arcanumfleet.tech/xray) · Not financial advice. Data may be delayed. Powered by [CoinGecko API](https://www.coingecko.com/en/api).
+**Live App:** [https://arcanumfleet.tech/xray](https://arcanumfleet.tech/xray) · **Demo Video:** [https://youtu.be/k-lSzaVQKn4](https://youtu.be/k-lSzaVQKn4) · Not financial advice. Data may be delayed. Powered by [CoinGecko API](https://www.coingecko.com/en/api).
 
 Arcanum Wallet X-Ray is a Solana consumer portfolio & risk-clarity app built on Python 3.9+ / FastAPI. Connect Phantom or paste any Solana address to see a spam-filtered **Trusted Total**, all-time realized/unrealized **PnL**, exact-address **Tokenized Stock & Gold** tagging, **Safety Checks**, expandable **7-day OHLCV charts**, and our original **Exit Liquidity Reality Check** & **Wallet Health Score (0–100)**.
 
