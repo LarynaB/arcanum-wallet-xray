@@ -169,122 +169,25 @@ function showBanner(msg) {
 
 function pickPreset(addr) {
   document.getElementById('wallet-input').value = addr;
-  function strSafeCell(x, flagsEsc) {
-  if (String(x.safety_status || '').startsWith('error_')) {
-    return '<span class="badge b-bad">Check failed</span>';
-  }
-  if (!x.safety_checked) return '<span style="color:var(--muted)">—</span>';
-  if (x.safety_flags && x.safety_flags.length) {
-    return `<span class="badge b-warn" title="${flagsEsc}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>`;
-  }
-  return `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`;
-}
-
-async function toggleRow(rowId, mint) {
-  const tr = document.getElementById(rowId);
-  if (!tr) return;
-  const open = tr.style.display !== 'none';
-  tr.style.display = open ? 'none' : 'table-row';
-  if (open) return;
-  const chEl = document.getElementById(rowId + '_chart');
-  if (!chEl || chEl.dataset.loaded) return;
-  chEl.textContent = 'Loading 7d OHLCV...';
-  try {
-    const r = await fetch('/api/xray/ohlcv/' + encodeURIComponent(mint));
-    const d = await r.json();
-    const pts = d.points || [];
-    if (!d.ok || pts.length < 2) { chEl.textContent = 'No 7d OHLCV data available.'; return; }
-    chEl.dataset.loaded = '1';
-    const vals = pts.map(p => p[1]);
-    const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
-    const chg = vals[0] > 0 ? ((vals[vals.length - 1] - vals[0]) / vals[0]) * 100 : 0;
-    const col = chg >= 0 ? '#34d399' : '#fb7185';
-    const W = 260, H = 74;
-    const coords = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 6 - ((p[1] - lo) / span) * (H - 12)).toFixed(1)}`);
-    chEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:74px;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/></svg>
-      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-top:4px;"><span>Low ${fmtPx(lo)} · High ${fmtPx(hi)}</span><b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% 7d</b></div>`;
-  } catch { chEl.textContent = 'Error loading 7d chart.'; }
-}
-
-document.getElementById('holdings-rows').addEventListener('click', (ev) => {
-  const tr = ev.target.closest('tr.holding-row');
-  if (!tr) return;
-  const rid = tr.getAttribute('data-row-id');
-  const addr = tr.getAttribute('data-address');
-  if (rid && addr) toggleRow(rid, addr);
-});
-
-const urlW = new URLSearchParams(window.location.search).get('w');
-if (urlW && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(urlW.trim())) {
-  document.getElementById('wallet-input').value = urlW.trim();
-}
-loadWallet();
+  loadWallet();
 }
 
 async function connectPhantom() {
-  const p = window.solana || (window.phantom && window.phantom.solana);
-  if (!p || !p.isPhantom) {
-    showBanner('Phantom wallet extension not detected — paste any Solana address above to inspect it.');
+  const p = (window.phantom && window.phantom.solana) || (window.solana && window.solana.isPhantom ? window.solana : null);
+  if (!p) {
+    showBanner('Phantom wallet extension not detected in this browser — install Phantom or paste any Solana address above.');
     return;
   }
   try {
-    const resp = await p.connect();
-    const pub = resp.publicKey.toString();
+    const resp = await p.connect({ onlyIfTrusted: false });
+    const pub = (resp && resp.publicKey ? resp.publicKey : p.publicKey).toString();
     document.getElementById('wallet-input').value = pub;
     document.getElementById('phantom-btn').textContent = `Connected: ${pub.slice(0,4)}...${pub.slice(-4)}`;
     showBanner('');
-    function strSafeCell(x, flagsEsc) {
-  if (String(x.safety_status || '').startsWith('error_')) {
-    return '<span class="badge b-bad">Check failed</span>';
-  }
-  if (!x.safety_checked) return '<span style="color:var(--muted)">—</span>';
-  if (x.safety_flags && x.safety_flags.length) {
-    return `<span class="badge b-warn" title="${flagsEsc}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>`;
-  }
-  return `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`;
-}
-
-async function toggleRow(rowId, mint) {
-  const tr = document.getElementById(rowId);
-  if (!tr) return;
-  const open = tr.style.display !== 'none';
-  tr.style.display = open ? 'none' : 'table-row';
-  if (open) return;
-  const chEl = document.getElementById(rowId + '_chart');
-  if (!chEl || chEl.dataset.loaded) return;
-  chEl.textContent = 'Loading 7d OHLCV...';
-  try {
-    const r = await fetch('/api/xray/ohlcv/' + encodeURIComponent(mint));
-    const d = await r.json();
-    const pts = d.points || [];
-    if (!d.ok || pts.length < 2) { chEl.textContent = 'No 7d OHLCV data available.'; return; }
-    chEl.dataset.loaded = '1';
-    const vals = pts.map(p => p[1]);
-    const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
-    const chg = vals[0] > 0 ? ((vals[vals.length - 1] - vals[0]) / vals[0]) * 100 : 0;
-    const col = chg >= 0 ? '#34d399' : '#fb7185';
-    const W = 260, H = 74;
-    const coords = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 6 - ((p[1] - lo) / span) * (H - 12)).toFixed(1)}`);
-    chEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:74px;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/></svg>
-      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-top:4px;"><span>Low ${fmtPx(lo)} · High ${fmtPx(hi)}</span><b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% 7d</b></div>`;
-  } catch { chEl.textContent = 'Error loading 7d chart.'; }
-}
-
-document.getElementById('holdings-rows').addEventListener('click', (ev) => {
-  const tr = ev.target.closest('tr.holding-row');
-  if (!tr) return;
-  const rid = tr.getAttribute('data-row-id');
-  const addr = tr.getAttribute('data-address');
-  if (rid && addr) toggleRow(rid, addr);
-});
-
-const urlW = new URLSearchParams(window.location.search).get('w');
-if (urlW && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(urlW.trim())) {
-  document.getElementById('wallet-input').value = urlW.trim();
-}
-loadWallet();
+    loadWallet();
   } catch (e) {
-    showBanner('Phantom connection cancelled.');
+    const msg = (e && e.message) ? e.message : 'Phantom connection cancelled.';
+    showBanner(`Phantom: ${msg}`);
   }
 }
 
