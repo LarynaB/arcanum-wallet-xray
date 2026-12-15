@@ -422,7 +422,7 @@ async function loadWallet() {
         </tr>
         <tr id="${rowId}" style="display:none;background:#080e1c;">
           <td colspan="9" style="padding:12px;">
-            <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:10px;">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;">
               <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px;">
                 <div class="kpi-label" style="margin-bottom:6px;">Price, Last 7 Days (4h OHLCV)</div>
                 <div id="${rowId}_chart" style="font-size:11.5px;color:var(--muted);">Click to load 7d chart...</div>
