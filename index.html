@@ -407,7 +407,7 @@ async function loadWallet() {
       <tbody>${ex.map(x => `<tr>
         <td><b>${escHtml(x.symbol)}</b> <span style="color:var(--muted);font-size:11px;">${escHtml(x.name)}</span></td>
         <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
-        <td class="num" style="text-decoration:line-through;color:var(--muted)">${x.value_usd > 0 ? fmtUsd(x.value_usd) : '—'}</td>
+        <td class="num" style="${x.value_usd > 0 ? 'text-decoration:line-through;color:var(--muted)' : 'color:var(--muted);font-size:11px;'}">${x.value_usd > 0 ? fmtUsd(x.value_usd) : 'Unpriced'}</td>
         <td class="num">${fmtUsd(x.pool_liquidity_usd)}</td>
         <td><span class="badge b-warn">${x.pool_liquidity_usd > 0 ? 'Low reserves (<$10K)' : 'Unpriced / look-alike'}</span></td>
       </tr>`).join('')}</tbody>
