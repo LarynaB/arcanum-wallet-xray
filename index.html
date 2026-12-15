@@ -448,13 +448,48 @@ async function toggleRow(rowId, mint) {
     if (!d.ok || pts.length < 2) { chEl.textContent = 'No 7d OHLCV data available.'; return; }
     chEl.dataset.loaded = '1';
     const vals = pts.map(p => p[1]);
-    const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
-    const chg = vals[0] > 0 ? ((vals[vals.length - 1] - vals[0]) / vals[0]) * 100 : 0;
+    const lo = Math.min(...vals), hi = Math.max(...vals), mid = (lo + hi) / 2, span = (hi - lo) || 1;
+    const firstV = vals[0], lastV = vals[vals.length - 1];
+    const chg = firstV > 0 ? ((lastV - firstV) / firstV) * 100 : 0;
     const col = chg >= 0 ? '#34d399' : '#fb7185';
-    const W = 260, H = 74;
-    const coords = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 6 - ((p[1] - lo) / span) * (H - 12)).toFixed(1)}`);
-    chEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:74px;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/></svg>
-      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-top:4px;"><span>Low ${fmtPx(lo)} · High ${fmtPx(hi)}</span><b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% 7d</b></div>`;
+    const W = 460, H = 126, padL = 60, padR = 10, padT = 12, padB = 20;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const xAt = i => padL + (i / (pts.length - 1)) * plotW;
+    const yAt = v => padT + plotH - ((v - lo) / span) * plotH;
+    const coords = pts.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p[1]).toFixed(1)}`);
+    const area = `${padL},${padT + plotH} ${coords.join(' ')} ${(padL + plotW).toFixed(1)},${padT + plotH}`;
+    const hiIdx = vals.indexOf(hi), loIdx = vals.indexOf(lo);
+    const fmtD = ts => ts ? new Date(ts).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    const tickIdxs = [0, Math.floor(pts.length * 0.33), Math.floor(pts.length * 0.66), pts.length - 1];
+    const xTicks = tickIdxs.map((idx, ti) => {
+      const anchor = ti === 0 ? 'start' : (ti === tickIdxs.length - 1 ? 'end' : 'middle');
+      return `<text x="${xAt(idx).toFixed(1)}" y="${H - 4}" text-anchor="${anchor}" fill="#8ea2c2" font-size="9" font-family="monospace">${fmtD(pts[idx][0])}</text>`;
+    }).join('');
+    const gid = rowId + '_g';
+    chEl.innerHTML = `<div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;color:var(--muted);margin-bottom:4px;flex-wrap:wrap;gap:4px;">
+        <span>${fmtD(pts[0][0])} → ${fmtD(pts[pts.length - 1][0])} (7d · ${pts.length} pts)</span>
+        <b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% (${fmtPx(firstV)} → ${fmtPx(lastV)})</b>
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:126px;background:#080e1c;border:1px solid var(--border);border-radius:6px;display:block;">
+        <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.28"/><stop offset="100%" stop-color="${col}" stop-opacity="0.02"/></linearGradient></defs>
+        <line x1="${padL}" y1="${padT}" x2="${W - padR}" y2="${padT}" stroke="rgba(142,162,194,0.16)" stroke-dasharray="3,3"/>
+        <line x1="${padL}" y1="${(padT + plotH / 2).toFixed(1)}" x2="${W - padR}" y2="${(padT + plotH / 2).toFixed(1)}" stroke="rgba(142,162,194,0.16)" stroke-dasharray="3,3"/>
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="rgba(142,162,194,0.22)"/>
+        <polygon fill="url(#${gid})" points="${area}"/>
+        <polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/>
+        <circle cx="${xAt(hiIdx).toFixed(1)}" cy="${yAt(hi).toFixed(1)}" r="3" fill="#34d399"/>
+        <circle cx="${xAt(loIdx).toFixed(1)}" cy="${yAt(lo).toFixed(1)}" r="3" fill="#fbbf24"/>
+        <circle cx="${xAt(pts.length - 1).toFixed(1)}" cy="${yAt(lastV).toFixed(1)}" r="3" fill="#38bdf8"/>
+        <text x="4" y="${padT + 4}" fill="#34d399" font-size="9" font-family="monospace">${fmtPx(hi)}</text>
+        <text x="4" y="${(padT + plotH / 2 + 3).toFixed(1)}" fill="#8ea2c2" font-size="9" font-family="monospace">${fmtPx(mid)}</text>
+        <text x="4" y="${padT + plotH + 2}" fill="#fbbf24" font-size="9" font-family="monospace">${fmtPx(lo)}</text>
+        ${xTicks}
+      </svg>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:10px;color:var(--muted);margin-top:4px;">
+        <span style="color:#34d399">● High: ${fmtPx(hi)}</span>
+        <span style="color:#fbbf24">● Low: ${fmtPx(lo)}</span>
+        <span style="color:#38bdf8">● Latest: ${fmtPx(lastV)}</span>
+      </div>`;
   } catch { chEl.textContent = 'Error loading 7d chart.'; }
 }
 
