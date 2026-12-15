@@ -186,39 +186,29 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
 
-function getDetectedWallets() {
-  const list = [];
-  if (window.phantom && window.phantom.solana) list.push({ name: 'Phantom', provider: window.phantom.solana });
-  else if (window.solana && window.solana.isPhantom) list.push({ name: 'Phantom', provider: window.solana });
-  if (window.solflare && window.solflare.isSolflare) list.push({ name: 'Solflare', provider: window.solflare });
-  if (window.backpack && window.backpack.solana) list.push({ name: 'Backpack', provider: window.backpack.solana });
-  if (window.coinbaseSolana) list.push({ name: 'Coinbase Wallet', provider: window.coinbaseSolana });
-  if (!list.length && window.solana && typeof window.solana.connect === 'function') {
-    list.push({ name: 'Solana Wallet', provider: window.solana });
-  }
-  return list;
+function getWalletCatalog() {
+  return [
+    { name: 'Phantom', provider: (window.phantom && window.phantom.solana) || (window.solana && window.solana.isPhantom ? window.solana : null), url: 'https://phantom.app/download' },
+    { name: 'Solflare', provider: (window.solflare && window.solflare.isSolflare) ? window.solflare : null, url: 'https://solflare.com/download' },
+    { name: 'Backpack', provider: (window.backpack && window.backpack.solana) ? window.backpack.solana : null, url: 'https://backpack.app/downloads' },
+    { name: 'Coinbase Wallet', provider: window.coinbaseSolana || null, url: 'https://www.coinbase.com/wallet/downloads' },
+  ];
 }
 
 function openWalletPicker() {
   const picker = document.getElementById('wallet-picker');
-  const detected = getDetectedWallets();
-  const b = document.getElementById('auth-banner');
-  if (!detected.length) {
-    picker.style.display = 'none';
-    b.innerHTML = 'No Solana wallet extension detected in this browser — install <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Phantom ↗</a>, <a href="https://solflare.com/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Solflare ↗</a>, or <a href="https://backpack.app/downloads" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Backpack ↗</a>, or paste any Solana address below.';
-    b.style.display = 'block';
-    return;
-  }
+  const catalog = getWalletCatalog();
   picker.style.display = 'flex';
-  picker.innerHTML = `<span style="font-size:11.5px;color:var(--muted);">Choose wallet:</span>` + detected.map((w, i) =>
-    `<button class="btn-ghost" style="padding:5px 10px;font-size:11.5px;" onclick="connectDetectedWallet(${i})">${escHtml(w.name)}</button>`
+  picker.innerHTML = `<span style="font-size:11.5px;color:var(--muted);">Choose wallet:</span>` + catalog.map((w, i) =>
+    w.provider
+      ? `<button class="btn-ghost" style="padding:5px 10px;font-size:11.5px;border-color:rgba(52,211,153,0.45);" onclick="connectDetectedWallet(${i})"><span style="color:var(--green);">●</span> ${escHtml(w.name)}</button>`
+      : `<a class="btn-ghost" href="${w.url}" target="_blank" rel="noopener" style="padding:5px 10px;font-size:11.5px;text-decoration:none;color:var(--muted);">${escHtml(w.name)} (Install ↗)</a>`
   ).join('') + `<button class="btn-ghost" style="padding:4px 8px;font-size:11px;margin-left:auto;" onclick="document.getElementById('wallet-picker').style.display='none'">✕</button>`;
 }
 
 async function connectDetectedWallet(idx) {
-  const detected = getDetectedWallets();
-  const chosen = detected[idx];
-  if (!chosen) return;
+  const chosen = getWalletCatalog()[idx];
+  if (!chosen || !chosen.provider) return;
   const b = document.getElementById('auth-banner');
   b.textContent = `Attempting to connect to ${chosen.name}...`;
   b.style.display = 'block';
