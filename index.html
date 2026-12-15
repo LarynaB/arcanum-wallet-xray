@@ -124,10 +124,12 @@
 
   <div class="card">
     <h2><span>Holdings &amp; Exit Liquidity Reality Check</span><span class="pill" id="addr-pill">—</span></h2>
+    <div style="overflow-x:auto;">
     <table>
-      <thead><tr><th>Asset</th><th class="num">Balance</th><th class="num">Price</th><th class="num">Value (USD)</th><th class="num">24h</th><th class="num">PnL (Real / Unr)</th><th class="num">DEX Reserves</th><th>Safety</th><th>Exit Reality</th></tr></thead>
+      <thead><tr><th>Asset</th><th class="num">Balance</th><th class="num">Price</th><th class="num">Value (USD)</th><th class="num">24h</th><th class="num">PnL (Real / Unr)</th><th class="num">DEX Reserves</th><th>Safety</th><th>Exit Reality (% All-Pool Liq)</th></tr></thead>
       <tbody id="holdings-rows"><tr><td colspan="9" style="color:var(--muted)">Loading wallet balances...</td></tr></tbody>
     </table>
+    </div>
     <div style="font-size:11px;color:var(--muted);margin-top:8px;">Note: Exit Liquidity Reality Check (% of total DEX reserves) &amp; Wallet Health Score are Arcanum Fleet computed metrics from CoinGecko API data — not CoinGecko ratings.</div>
     <div id="excluded-wrap" style="margin-top:12px;display:none;padding-top:10px;border-top:1px solid var(--border);">
       <div id="excluded-title" style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:6px;"></div>
@@ -390,14 +392,14 @@ async function loadWallet() {
   document.getElementById('holdings-rows').innerHTML = rows.length
     ? rows.map(x => {
         const badge = x.exit_risk === 'liquid'
-          ? `<span class="badge b-ok">Liquid (${x.bag_of_pool_pct}% of all-pool liquidity)</span>`
+          ? `<span class="badge b-ok" title="${x.bag_of_pool_pct}% of all-pool liquidity">Liquid (${x.bag_of_pool_pct}%)</span>`
           : (x.exit_risk === 'slippage_risk'
-              ? `<span class="badge b-warn">Slippage (${x.bag_of_pool_pct}% of all-pool liquidity)</span>`
+              ? `<span class="badge b-warn" title="${x.bag_of_pool_pct}% of all-pool liquidity">Slippage (${x.bag_of_pool_pct}%)</span>`
               : (x.exit_risk === 'thin_trap'
-                  ? `<span class="badge b-bad">Exit Trap (thin liquidity)</span>`
+                  ? `<span class="badge b-bad" title="Exit Trap (thin liquidity <$10K)">Thin Trap (&lt;$10K)</span>`
                   : (x.exit_risk === 'unknown'
                       ? `<span class="badge" style="color:var(--muted);border:1px solid var(--border);">Reserves n/a</span>`
-                      : `<span class="badge b-bad">${x.exit_risk === 'trapped' ? `Exit Trap (${x.bag_of_pool_pct}%)` : 'No DEX Reserves'}</span>`)));
+                      : `<span class="badge b-bad" title="${x.bag_of_pool_pct}% of all-pool liquidity">${x.exit_risk === 'trapped' ? `Exit Trap (${x.bag_of_pool_pct}%)` : 'No Reserves'}</span>`)));
         const mClean = safeMint(x.address);
         const symEsc = escHtml(x.symbol), nameEsc = escHtml(x.name), issEsc = escHtml(x.rwa_issuer || '');
         const rwaTag = x.is_rwa ? ` <span class="badge" style="background:rgba(56,189,248,.14);color:var(--cyan);border:1px solid rgba(56,189,248,.35);" title="Exact contract address match: ${issEsc}">RWA · ${issEsc}</span>` : '';
