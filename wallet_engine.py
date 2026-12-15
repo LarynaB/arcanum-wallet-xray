@@ -21,9 +21,11 @@ _RWA_INDEX_TTL = 86400.0
 
 PRESET_WALLETS: List[Dict[str, str]] = [
     {"label": "xStocks Trader", "address": "4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs", "tag": "RWA + DeFi"},
-    {"label": "Solana Whale", "address": "6QJzF7M2y6g4w5e6K1m1sK9W4s9tR1y8u2v3w4x5h56U", "tag": "High Activity"},
     {"label": "Arcanum Treasury", "address": "BAmrEKjoF5HZjhWtkkMLtgGRQ4WXRKtn7YSxpDUpkh5y", "tag": "Fleet Wallet"},
 ]
+
+NATIVE_SOL_MINT = "So11111111111111111111111111111111111111112"
+SYSTEM_PROGRAM = "11111111111111111111111111111111"
 
 STABLE_SYMBOLS = {"USDC", "USDT", "PYUSD", "USDS", "DAI", "USDG", "EURC", "FDUSD"}
 
@@ -70,12 +72,16 @@ def classify_exit_liquidity(value_usd: float, pool_liq_usd: float) -> Tuple[str,
     return "liquid", pct
 
 
-def compute_wallet_health(holdings: List[Dict[str, Any]], total_usd: float) -> Dict[str, Any]:
-    """Deterministic 0-100 Wallet Health & Exit Liquidity Score."""
+def compute_wallet_health(
+    holdings: List[Dict[str, Any]],
+    total_usd: float,
+    excluded_traps: int = 0,
+) -> Dict[str, Any]:
+    """Deterministic 0-100 Wallet Health & Exit Liquidity Score (Arcanum computed metric)."""
     if not holdings or total_usd <= 0:
-        return {"score": 0, "grade": "N/A", "trapped_count": 0, "stable_pct": 0.0, "top_holding_pct": 0.0}
+        return {"score": 0, "grade": "N/A", "trapped_count": excluded_traps, "stable_pct": 0.0, "top_holding_pct": 0.0}
     stable_usd = sum(h["value_usd"] for h in holdings if h.get("symbol", "").upper() in STABLE_SYMBOLS)
-    trapped_cnt = sum(1 for h in holdings if h.get("exit_risk") in ("trapped", "illiquid") and h["value_usd"] >= 10.0)
+    trapped_cnt = sum(1 for h in holdings if h.get("exit_risk") in ("trapped", "illiquid") and h["value_usd"] >= 10.0) + excluded_traps
     top_pct = round((max(h["value_usd"] for h in holdings) / total_usd) * 100.0, 1)
     stable_pct = round((stable_usd / total_usd) * 100.0, 1)
 
@@ -170,7 +176,7 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
     api_calls: List[Dict[str, Any]] = []
 
     async with httpx.AsyncClient(timeout=20.0) as client:
-        (st, raw), (_, pnl_raw), rwa_index = await asyncio.gather(
+        (st, raw), (st_pnl, pnl_raw), rwa_index = await asyncio.gather(
             _cg_get(client, headers, "w1", "Wallet balances", f"/onchain/wallets/{addr}/balances?networks=solana", api_calls),
             _cg_get(client, headers, "w2", "Wallet PnL", f"/onchain/wallets/{addr}/pnl?networks=solana&per_page=300", api_calls),
             _get_rwa_solana_index(client, headers, api_calls),
@@ -180,13 +186,17 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
         if st != 200 or not isinstance(raw, dict):
             return {"ok": False, "error": f"Unable to fetch wallet balances (HTTP {st})", "code": st, "api_calls": api_calls}
 
-        # Parse PnL summary + per-mint stats
+        # Parse PnL summary + per-mint stats (no silent $0 fallback on failure)
+        pnl_ok = (st_pnl == 200) and isinstance(pnl_raw, dict)
         pnl_attrs = ((pnl_raw or {}).get("data") or {}).get("attributes") or {}
-        pnl_summary = {
-            "realized_usd": round(_safe_float(pnl_attrs.get("total_realized_pnl_usd")), 2),
-            "unrealized_usd": round(_safe_float(pnl_attrs.get("total_unrealized_pnl_usd")), 2),
-            "total_assets_traded": int(pnl_attrs.get("total_tokens") or 0),
-        }
+        pnl_summary: Optional[Dict[str, Any]] = None
+        if pnl_ok:
+            pnl_summary = {
+                "realized_usd": round(_safe_float(pnl_attrs.get("total_realized_pnl_usd")), 2),
+                "unrealized_usd": round(_safe_float(pnl_attrs.get("total_unrealized_pnl_usd")), 2),
+                "total_assets_traded": int(pnl_attrs.get("total_tokens") or 0),
+            }
+        rwa_index_ok = bool(rwa_index)
         pnl_by_mint: Dict[str, Dict[str, Optional[float]]] = {}
         for ps in (pnl_attrs.get("token_stats") or []):
             m_l = str(ps.get("address") or "").lower()
@@ -228,9 +238,16 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
             liq_usd = _safe_float(a.get("total_reserve_in_usd") or a.get("pool_liquidity_usd") or a.get("liquidity_usd"))
             chg_24h = round(_safe_float(a.get("h24_price_change_percentage") or a.get("price_change_percentage_24h")), 2)
             mint_addr = str(a.get("address") or a.get("token_address") or it.get("id") or "")
+            if mint_addr == SYSTEM_PROGRAM:
+                mint_addr = NATIVE_SOL_MINT
             sym = str(a.get("symbol") or "ASSET").upper()
             is_trusted = (liq_usd >= 10_000.0) or (mint_addr.lower() in trusted_mints)
-            exit_risk, bag_pct = classify_exit_liquidity(val_usd, liq_usd if liq_usd > 0 else (val_usd * 100.0 if mint_addr.lower() in trusted_mints else 0.0))
+            if liq_usd > 0:
+                exit_risk, bag_pct = classify_exit_liquidity(val_usd, liq_usd)
+            elif mint_addr.lower() in trusted_mints:
+                exit_risk, bag_pct = "unknown", 0.0
+            else:
+                exit_risk, bag_pct = "illiquid", 100.0
             rwa_hit = rwa_index.get(mint_addr.lower())
             p_hit = pnl_by_mint.get(mint_addr.lower()) or {}
             row = {
@@ -256,6 +273,7 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
                 "buys": p_hit.get("buys", 0),
                 "sells": p_hit.get("sells", 0),
                 "safety_checked": False,
+                "safety_status": "not_checked",
                 "safety_flags": [],
                 "gt_score": None,
                 "top_10_pct": None,
@@ -301,9 +319,11 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
                     f"/onchain/networks/solana/tokens/{m}/info", api_calls,
                 )
                 if st_i != 200 or not isinstance(info_raw, dict):
+                    h["safety_status"] = f"error_{st_i}"
                     return
                 ia = ((info_raw.get("data") or {}).get("attributes")) or {}
                 h["safety_checked"] = True
+                h["safety_status"] = "ok"
                 gt = _safe_float(ia.get("gt_score"), -1.0)
                 h["gt_score"] = round(gt, 1) if gt >= 0 else None
                 holders_obj = ia.get("holders") or {}
@@ -338,18 +358,23 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
     rwa_holdings = [h for h in holdings if h["is_rwa"]]
     rwa_usd = round(sum(h["value_usd"] for h in rwa_holdings), 2)
     rwa_summary = {
+        "available": rwa_index_ok,
         "value_usd": rwa_usd,
         "count": len(rwa_holdings),
         "wallet_pct": round((rwa_usd / total_usd) * 100.0, 1) if total_usd > 0 else 0.0,
         "issuers": sorted({h["rwa_issuer"] for h in rwa_holdings if h.get("rwa_issuer")}),
     }
     checked_cnt = sum(1 for h in holdings if h["safety_checked"])
+    failed_cnt = sum(1 for h in holdings if str(h.get("safety_status", "")).startswith("error_"))
     flagged_cnt = sum(1 for h in holdings if h["safety_checked"] and h["safety_flags"])
-    safety_summary = {"checked": checked_cnt, "with_flags": flagged_cnt}
-    health = compute_wallet_health(holdings, total_usd)
+    safety_summary = {"checked": checked_cnt, "failed": failed_cnt, "with_flags": flagged_cnt}
+    # Include priced micro-cap low-liquidity bags (>= $10) as exit traps in Health Score
+    excluded_traps = sum(1 for x in excluded_items if x["value_usd"] >= 10.0 and x["pool_liquidity_usd"] > 0)
+    health = compute_wallet_health(holdings, total_usd, excluded_traps=excluded_traps)
     return {
         "ok": True,
         "attribution": ATTRIBUTION,
+        "computed_metrics_note": "Exit Liquidity Reality Check & Wallet Health Score are Arcanum Fleet computed metrics from CoinGecko API data, not CoinGecko ratings.",
         "scanned_at": _utc_now(),
         "address": addr,
         "total_usd": total_usd,
@@ -358,6 +383,7 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
         "holding_count": len(holdings),
         "excluded_count": len(excluded_items),
         "excluded_holdings": excluded_items[:25],
+        "pnl_available": pnl_ok,
         "pnl": pnl_summary,
         "rwa": rwa_summary,
         "safety": safety_summary,

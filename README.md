@@ -38,8 +38,8 @@ PORT=8030 python3 server.py
 
 The base `/onchain/wallets/*`, `/onchain/networks/solana/*`, and `/rwas/issuers/*` endpoint set follows CoinGecko's Builder Kit Consumer Wallet recipe (credited). On top of that foundation, Arcanum Wallet X-Ray adds:
 
-1. **Exit Liquidity Reality Check:** Computes each holding's `bag_of_pool_pct = value_usd / pool_liquidity_usd` and flags `Exit Trap` (`>=10%` of pool) and `Slippage Risk` (`>=2%` of pool) so users know when a paper balance cannot actually be exited without moving the market.
-2. **Wallet Health Score (0–100 + Grade A–D):** Deterministic consumer score combining exit-liquidity traps, single-asset concentration, and stablecoin buffer.
+1. **Exit Liquidity Reality Check (Arcanum Computed Metric):** Computes each holding's `bag_of_pool_pct = value_usd / total_reserve_in_usd` against total Solana DEX reserves and flags `Exit Trap` (`>=10%` of reserves) and `Slippage Risk` (`>=2%` of reserves). Priced low-reserve micro-cap bags (`>=\$10`, `<\$10K` reserves) are also counted as exit traps in the Wallet Health Score. *(Arcanum Fleet computed metric from CoinGecko API data — not a CoinGecko rating.)*
+2. **Wallet Health Score (`0–100` + Grade `A–D`, Arcanum Computed Metric):** Deterministic consumer score combining exit-liquidity traps, single-asset concentration, and stablecoin buffer. *(Arcanum Fleet computed metric — not a CoinGecko rating.)*
 3. **1-Click Shareable Wallet X-Ray Card:** Generates a deterministic, live-data summary card ready to paste to X or Discord.
 
 ---

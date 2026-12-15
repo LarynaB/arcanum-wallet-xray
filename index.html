@@ -124,12 +124,13 @@
   <div class="card">
     <h2><span>Holdings &amp; Exit Liquidity Reality Check</span><span class="pill" id="addr-pill">—</span></h2>
     <table>
-      <thead><tr><th>Asset</th><th class="num">Balance</th><th class="num">Price</th><th class="num">Value (USD)</th><th class="num">24h</th><th class="num">PnL (Real / Unr)</th><th class="num">Pool Liq</th><th>Safety</th><th>Exit Reality</th></tr></thead>
+      <thead><tr><th>Asset</th><th class="num">Balance</th><th class="num">Price</th><th class="num">Value (USD)</th><th class="num">24h</th><th class="num">PnL (Real / Unr)</th><th class="num">DEX Reserves</th><th>Safety</th><th>Exit Reality</th></tr></thead>
       <tbody id="holdings-rows"><tr><td colspan="9" style="color:var(--muted)">Loading wallet balances...</td></tr></tbody>
     </table>
-    <div id="excluded-wrap" style="margin-top:10px;display:none;">
-      <button class="btn-ghost" id="excluded-toggle" style="font-size:12px;padding:6px 12px;" onclick="toggleExcluded()">Show filtered tokens</button>
-      <div id="excluded-table" style="display:none;margin-top:8px;"></div>
+    <div style="font-size:11px;color:var(--muted);margin-top:8px;">Note: Exit Liquidity Reality Check (% of total DEX reserves) &amp; Wallet Health Score are Arcanum Fleet computed metrics from CoinGecko API data — not CoinGecko ratings.</div>
+    <div id="excluded-wrap" style="margin-top:12px;display:none;padding-top:10px;border-top:1px solid var(--border);">
+      <div id="excluded-title" style="font-size:12px;font-weight:700;color:var(--amber);margin-bottom:6px;"></div>
+      <div id="excluded-table"></div>
     </div>
   </div>
 
@@ -144,6 +145,9 @@
 </div>
 
 <script>
+const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const safeMint = (s) => String(s ?? '').replace(/[^1-9A-HJ-NP-Za-km-z]/g, '');
+
 const fmtUsd = (n) => {
   if (!n && n !== 0) return '—';
   if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
@@ -161,7 +165,18 @@ function showBanner(msg) {
 
 function pickPreset(addr) {
   document.getElementById('wallet-input').value = addr;
-  async function toggleRow(rowId, mint) {
+  function strSafeCell(x, flagsEsc) {
+  if (String(x.safety_status || '').startsWith('error_')) {
+    return '<span class="badge b-bad">Check failed</span>';
+  }
+  if (!x.safety_checked) return '<span style="color:var(--muted)">—</span>';
+  if (x.safety_flags && x.safety_flags.length) {
+    return `<span class="badge b-warn" title="${flagsEsc}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>`;
+  }
+  return `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`;
+}
+
+async function toggleRow(rowId, mint) {
   const tr = document.getElementById(rowId);
   if (!tr) return;
   const open = tr.style.display !== 'none';
@@ -202,7 +217,18 @@ async function connectPhantom() {
     document.getElementById('wallet-input').value = pub;
     document.getElementById('phantom-btn').textContent = `Connected: ${pub.slice(0,4)}...${pub.slice(-4)}`;
     showBanner('');
-    async function toggleRow(rowId, mint) {
+    function strSafeCell(x, flagsEsc) {
+  if (String(x.safety_status || '').startsWith('error_')) {
+    return '<span class="badge b-bad">Check failed</span>';
+  }
+  if (!x.safety_checked) return '<span style="color:var(--muted)">—</span>';
+  if (x.safety_flags && x.safety_flags.length) {
+    return `<span class="badge b-warn" title="${flagsEsc}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>`;
+  }
+  return `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`;
+}
+
+async function toggleRow(rowId, mint) {
   const tr = document.getElementById(rowId);
   if (!tr) return;
   const open = tr.style.display !== 'none';
@@ -296,20 +322,31 @@ async function loadWallet() {
   const topAlloc = (d.holdings || []).slice(0, 7);
   document.getElementById('alloc-bar').innerHTML = topAlloc.map((x, i) => `<div style="width:${Math.max(0.5, x.alloc_pct || 0)}%;background:${palette[i % palette.length]};" title="${x.symbol}: ${x.alloc_pct}%"></div>`).join('');
   document.getElementById('alloc-legend').innerHTML = topAlloc.map((x, i) => `<span><span style="color:${palette[i % palette.length]}">■</span> <b style="color:var(--text)">${x.symbol}</b> ${x.alloc_pct}%</span>`).join('');
-  const pnl = d.pnl || {};
-  const uPnl = pnl.unrealized_usd || 0, rPnl = pnl.realized_usd || 0;
+  const pnl = d.pnl;
   const puEl = document.getElementById('pnl-unreal');
-  puEl.style.color = uPnl >= 0 ? 'var(--green)' : 'var(--red)';
-  puEl.textContent = `${uPnl >= 0 ? '+' : '-'}${fmtUsd(Math.abs(uPnl))}`;
-  document.getElementById('pnl-sub').innerHTML = `Unrealized · realized <b style="color:${rPnl >= 0 ? 'var(--green)' : 'var(--red)'}">${rPnl >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rPnl))}</b> on ${pnl.total_assets_traded || 0} assets`;
+  if (!d.pnl_available || !pnl) {
+    puEl.style.color = 'var(--muted)';
+    puEl.textContent = 'Unavailable';
+    document.getElementById('pnl-sub').textContent = 'CoinGecko /pnl endpoint did not return data';
+  } else {
+    const uPnl = pnl.unrealized_usd || 0, rPnl = pnl.realized_usd || 0;
+    puEl.style.color = uPnl >= 0 ? 'var(--green)' : 'var(--red)';
+    puEl.textContent = `${uPnl >= 0 ? '+' : '-'}${fmtUsd(Math.abs(uPnl))}`;
+    document.getElementById('pnl-sub').innerHTML = `Unrealized · realized <b style="color:${rPnl >= 0 ? 'var(--green)' : 'var(--red)'}">${rPnl >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rPnl))}</b> on ${pnl.total_assets_traded || 0} assets`;
+  }
 
   const rwa = d.rwa || {};
-  document.getElementById('rwa-val').textContent = fmtUsd(rwa.value_usd || 0);
-  document.getElementById('rwa-sub').textContent = rwa.count ? `${rwa.count} assets · ${(rwa.issuers || []).join(', ') || 'RWA'} · ${rwa.wallet_pct}% of wallet` : 'No tokenized stocks or gold detected';
+  if (rwa.available === false) {
+    document.getElementById('rwa-val').textContent = 'Unavailable';
+    document.getElementById('rwa-sub').textContent = 'RWA issuer index could not be loaded';
+  } else {
+    document.getElementById('rwa-val').textContent = fmtUsd(rwa.value_usd || 0);
+    document.getElementById('rwa-sub').textContent = rwa.count ? `${rwa.count} assets · ${(rwa.issuers || []).join(', ') || 'RWA'} · ${rwa.wallet_pct}% of wallet` : 'No tokenized stocks or gold detected';
+  }
 
   const sf = d.safety || {};
   document.getElementById('safe-val').textContent = `${sf.checked || 0} checked`;
-  document.getElementById('safe-sub').textContent = `${sf.with_flags || 0} with review flags (mint/freeze/top-10/GT)`;
+  document.getElementById('safe-sub').textContent = `${sf.with_flags || 0} with review flags${sf.failed ? ` · ${sf.failed} failed` : ''}`;
 
   document.getElementById('k-total').textContent = fmtUsd(d.total_usd);
   const h = d.health || {};
@@ -321,24 +358,29 @@ async function loadWallet() {
   document.getElementById('holdings-rows').innerHTML = rows.length
     ? rows.map(x => {
         const badge = x.exit_risk === 'liquid'
-          ? `<span class="badge b-ok">Liquid (${x.bag_of_pool_pct}% of pool)</span>`
+          ? `<span class="badge b-ok">Liquid (${x.bag_of_pool_pct}% of reserves)</span>`
           : (x.exit_risk === 'slippage_risk'
-              ? `<span class="badge b-warn">Slippage (${x.bag_of_pool_pct}% of pool)</span>`
-              : `<span class="badge b-bad">${x.exit_risk === 'trapped' ? 'Exit Trap' : 'No Pool Liq'}</span>`);
-        const rwaTag = x.is_rwa ? ` <span class="badge" style="background:rgba(56,189,248,.14);color:var(--cyan);border:1px solid rgba(56,189,248,.35);" title="Exact contract address match: ${x.rwa_issuer}">RWA · ${x.rwa_issuer}</span>` : '';
-        const logo = x.image_url ? `<img src="${x.image_url}" alt="" style="width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:7px;object-fit:cover;" onerror="this.style.display='none'"/>` : '';
+              ? `<span class="badge b-warn">Slippage (${x.bag_of_pool_pct}% of reserves)</span>`
+              : (x.exit_risk === 'unknown'
+                  ? `<span class="badge" style="color:var(--muted);border:1px solid var(--border);">Reserves n/a</span>`
+                  : `<span class="badge b-bad">${x.exit_risk === 'trapped' ? `Exit Trap (${x.bag_of_pool_pct}%)` : 'No DEX Reserves'}</span>`));
+        const mClean = safeMint(x.address);
+        const symEsc = escHtml(x.symbol), nameEsc = escHtml(x.name), issEsc = escHtml(x.rwa_issuer || '');
+        const rwaTag = x.is_rwa ? ` <span class="badge" style="background:rgba(56,189,248,.14);color:var(--cyan);border:1px solid rgba(56,189,248,.35);" title="Exact contract address match: ${issEsc}">RWA · ${issEsc}</span>` : '';
+        const logo = x.image_url ? `<img src="${escHtml(x.image_url)}" alt="" style="width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:7px;object-fit:cover;" onerror="this.style.display='none'"/>` : '';
         const rp = x.realized_pnl_usd, up = x.unrealized_pnl_usd;
         const pnlCell = (rp === null && up === null) ? '<span style="color:var(--muted)">—</span>' : `${rp !== null ? `<span style="color:${rp >= 0 ? 'var(--green)' : 'var(--red)'}">${rp >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rp))}</span>` : '—'} / ${up !== null ? `<span style="color:${up >= 0 ? 'var(--green)' : 'var(--red)'}">${up >= 0 ? '+' : '-'}${fmtUsd(Math.abs(up))}</span>` : '—'}`;
-        const safeCell = !x.safety_checked ? '<span style="color:var(--muted)">—</span>' : (x.safety_flags && x.safety_flags.length ? `<span class="badge b-warn" title="${x.safety_flags.join(', ')}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>` : `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`);
-        const rowId = 'exp_' + x.address.replace(/[^a-zA-Z0-9]/g, '');
-        return `<tr style="cursor:pointer;" onclick="toggleRow('${rowId}', '${x.address}')" title="Click to expand 7d price chart &amp; details">
-          <td>${logo}<b>${x.symbol}</b>${rwaTag} <span style="color:var(--muted);font-size:11px;">▾</span><br><span style="color:var(--muted);font-size:11px;">${x.name}</span></td>
+        const flagsEsc = escHtml((x.safety_flags || []).join(', '));
+        const safeCell = strSafeCell(x, flagsEsc);
+        const rowId = 'exp_' + mClean;
+        return `<tr style="cursor:pointer;" onclick="toggleRow('${rowId}', '${mClean}')" title="Click to expand 7d price chart &amp; details">
+          <td>${logo}<b>${symEsc}</b>${rwaTag} <span style="color:var(--muted);font-size:11px;">▾</span><br><span style="color:var(--muted);font-size:11px;">${nameEsc}</span></td>
           <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
           <td class="num">${fmtPx(x.price_usd)}</td>
           <td class="num"><b>${fmtUsd(x.value_usd)}</b></td>
           <td class="num" style="color:${x.change_24h_pct >= 0 ? 'var(--green)' : 'var(--red)'}">${x.change_24h_pct >= 0 ? '+' : ''}${x.change_24h_pct}%</td>
           <td class="num" style="font-size:11.5px;">${pnlCell}</td>
-          <td class="num">${fmtUsd(x.pool_liquidity_usd)}</td>
+          <td class="num">${x.pool_liquidity_usd > 0 ? fmtUsd(x.pool_liquidity_usd) : '—'}</td>
           <td>${safeCell}</td>
           <td>${badge}</td>
         </tr>
@@ -364,11 +406,11 @@ async function loadWallet() {
               </div>
               <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;">
                 <div class="kpi-label" style="margin-bottom:6px;">Market &amp; Links</div>
-                <div>Pool Liq: <b>${fmtUsd(x.pool_liquidity_usd)}</b></div>
-                <div>Bag % of Pool: <b>${x.bag_of_pool_pct}%</b></div>
+                <div>DEX Reserves: <b>${x.pool_liquidity_usd > 0 ? fmtUsd(x.pool_liquidity_usd) : '—'}</b></div>
+                <div>Bag % of Reserves: <b>${x.bag_of_pool_pct}%</b></div>
                 <div style="margin-top:6px;display:flex;gap:8px;">
-                  <a href="https://www.geckoterminal.com/solana/tokens/${x.address}" target="_blank" rel="noopener" style="color:var(--green);text-decoration:none;">GeckoTerminal ↗</a>
-                  <a href="https://solscan.io/token/${x.address}" target="_blank" rel="noopener" style="color:var(--cyan);text-decoration:none;">Solscan ↗</a>
+                  <a href="https://www.geckoterminal.com/solana/tokens/${mClean}" target="_blank" rel="noopener" style="color:var(--green);text-decoration:none;">GeckoTerminal ↗</a>
+                  <a href="https://solscan.io/token/${mClean}" target="_blank" rel="noopener" style="color:var(--cyan);text-decoration:none;">Solscan ↗</a>
                 </div>
               </div>
             </div>
@@ -381,16 +423,15 @@ async function loadWallet() {
   const exWrap = document.getElementById('excluded-wrap');
   if (ex.length) {
     exWrap.style.display = 'block';
-    document.getElementById('excluded-toggle').textContent = `Show ${ex.length} filtered (low liquidity / look-alike)`;
-    document.getElementById('excluded-table').style.display = 'none';
+    document.getElementById('excluded-title').textContent = `Filtered Assets (${ex.length} excluded from Trusted Total — <$10K DEX reserves or unpriced look-alikes)`;
     document.getElementById('excluded-table').innerHTML = `<table>
-      <thead><tr><th>Filtered Asset</th><th class="num">Balance</th><th class="num">Reported Value</th><th class="num">Pool Liq</th><th>Reason</th></tr></thead>
+      <thead><tr><th>Filtered Asset</th><th class="num">Balance</th><th class="num">Reported Value</th><th class="num">DEX Reserves</th><th>Reason</th></tr></thead>
       <tbody>${ex.map(x => `<tr>
-        <td><b>${x.symbol}</b> <span style="color:var(--muted);font-size:11px;">${x.name}</span></td>
+        <td><b>${escHtml(x.symbol)}</b> <span style="color:var(--muted);font-size:11px;">${escHtml(x.name)}</span></td>
         <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
         <td class="num" style="text-decoration:line-through;color:var(--muted)">${x.value_usd > 0 ? fmtUsd(x.value_usd) : '—'}</td>
         <td class="num">${fmtUsd(x.pool_liquidity_usd)}</td>
-        <td><span class="badge b-warn">${x.pool_liquidity_usd > 0 ? 'Low liquidity (<$10K)' : 'Unpriced / look-alike'}</span></td>
+        <td><span class="badge b-warn">${x.pool_liquidity_usd > 0 ? 'Low reserves (<$10K)' : 'Unpriced / look-alike'}</span></td>
       </tr>`).join('')}</tbody>
     </table>`;
   } else {
@@ -400,6 +441,17 @@ async function loadWallet() {
   document.getElementById('trace-list').innerHTML = (d.api_calls || []).map(c =>
     `<span class="trace-chip">[${c.id}] ${c.label} · HTTP ${c.status} (${c.latency_ms}ms)</span>`
   ).join('');
+}
+
+function strSafeCell(x, flagsEsc) {
+  if (String(x.safety_status || '').startsWith('error_')) {
+    return '<span class="badge b-bad">Check failed</span>';
+  }
+  if (!x.safety_checked) return '<span style="color:var(--muted)">—</span>';
+  if (x.safety_flags && x.safety_flags.length) {
+    return `<span class="badge b-warn" title="${flagsEsc}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>`;
+  }
+  return `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`;
 }
 
 async function toggleRow(rowId, mint) {
