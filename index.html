@@ -347,7 +347,7 @@ async function loadWallet() {
         const rwaTag = x.is_rwa ? ` <span class="badge" style="background:rgba(56,189,248,.14);color:var(--cyan);border:1px solid rgba(56,189,248,.35);" title="Exact contract address match: ${issEsc}">RWA · ${issEsc}</span>` : '';
         const logo = x.image_url ? `<img src="${escHtml(x.image_url)}" alt="" style="width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:7px;object-fit:cover;" onerror="this.style.display='none'"/>` : '';
         const rp = x.realized_pnl_usd, up = x.unrealized_pnl_usd;
-        const pnlCell = (rp === null && up === null) ? '<span style="color:var(--muted)">—</span>' : `${rp !== null ? `<span style="color:${rp >= 0 ? 'var(--green)' : 'var(--red)'}">${rp >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rp))}</span>` : '—'} / ${up !== null ? `<span style="color:${up >= 0 ? 'var(--green)' : 'var(--red)'}">${up >= 0 ? '+' : '-'}${fmtUsd(Math.abs(up))}</span>` : '—'}`;
+        const pnlCell = (rp === null && up === null) ? '<span style="color:var(--muted);font-size:11px;" title="No DEX buy/sell history (airdropped or transferred)">Untraded</span>' : `${rp !== null ? `<span style="color:${rp >= 0 ? 'var(--green)' : 'var(--red)'}">${rp >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rp))}</span>` : '—'} / ${up !== null ? `<span style="color:${up >= 0 ? 'var(--green)' : 'var(--red)'}">${up >= 0 ? '+' : '-'}${fmtUsd(Math.abs(up))}</span>` : '—'}`;
         const flagsEsc = escHtml((x.safety_flags || []).join(', '));
         const safeCell = strSafeCell(x, flagsEsc);
         const rowId = 'exp_' + mClean;
