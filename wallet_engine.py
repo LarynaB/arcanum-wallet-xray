@@ -355,23 +355,24 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
 
         await asyncio.gather(*[_check_safety(h) for h in holdings[:8]])
 
-    total_usd = round(sum(h["value_usd"] for h in holdings), 2)
+    trusted_holdings = [h for h in holdings if not h.get("thin_liquidity_trap")]
+    trusted_total_usd = round(sum(h["value_usd"] for h in trusted_holdings), 2)
     prev_total = 0.0
-    for h in holdings:
+    for h in trusted_holdings:
         denom = 1.0 + (h["change_24h_pct"] / 100.0)
         prev_total += (h["value_usd"] / denom) if denom > 0.05 else h["value_usd"]
-    chg_24h_usd = round(total_usd - prev_total, 2)
-    chg_24h_pct = round(((total_usd - prev_total) / prev_total) * 100.0, 2) if prev_total > 0 else 0.0
+    chg_24h_usd = round(trusted_total_usd - prev_total, 2)
+    chg_24h_pct = round(((trusted_total_usd - prev_total) / prev_total) * 100.0, 2) if prev_total > 0 else 0.0
     for h in holdings:
-        h["alloc_pct"] = round((h["value_usd"] / total_usd) * 100.0, 1) if total_usd > 0 else 0.0
+        h["alloc_pct"] = round((h["value_usd"] / trusted_total_usd) * 100.0, 1) if (trusted_total_usd > 0 and not h.get("thin_liquidity_trap")) else 0.0
 
-    rwa_holdings = [h for h in holdings if h["is_rwa"]]
+    rwa_holdings = [h for h in trusted_holdings if h["is_rwa"]]
     rwa_usd = round(sum(h["value_usd"] for h in rwa_holdings), 2)
     rwa_summary = {
         "available": rwa_index_ok,
         "value_usd": rwa_usd,
         "count": len(rwa_holdings),
-        "wallet_pct": round((rwa_usd / total_usd) * 100.0, 1) if total_usd > 0 else 0.0,
+        "wallet_pct": round((rwa_usd / trusted_total_usd) * 100.0, 1) if trusted_total_usd > 0 else 0.0,
         "issuers": sorted({h["rwa_issuer"] for h in rwa_holdings if h.get("rwa_issuer")}),
     }
     checked_cnt = sum(1 for h in holdings if h["safety_checked"])
@@ -380,10 +381,8 @@ async def fetch_wallet_balances(address: str) -> Dict[str, Any]:
         warnings.append(f"Safety check failed for {failed_cnt} asset(s)")
     flagged_cnt = sum(1 for h in holdings if h["safety_checked"] and h["safety_flags"])
     safety_summary = {"checked": checked_cnt, "failed": failed_cnt, "with_flags": flagged_cnt}
-    # Trusted total excludes thin_liquidity_trap bags (< $10K reserves), while Health Score counts them
-    trusted_total_usd = round(sum(h["value_usd"] for h in holdings if not h.get("thin_liquidity_trap")), 2)
     excluded_traps = sum(1 for x in excluded_items if x["value_usd"] >= 10.0 and x["pool_liquidity_usd"] > 0)
-    health = compute_wallet_health(holdings, total_usd, excluded_traps=excluded_traps)
+    health = compute_wallet_health(holdings, trusted_total_usd, excluded_traps=excluded_traps)
     return {
         "ok": True,
         "attribution": ATTRIBUTION,
