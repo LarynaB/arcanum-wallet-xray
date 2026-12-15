@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Arcanum Wallet X-Ray — Solana Consumer Portfolio &amp; Exit Liquidity</title>
+<style>
+  :root {
+    --bg:#060a14; --card:#0d1424; --card2:#111a2e; --border:#1e2c48;
+    --text:#e6edf7; --muted:#8ea2c2; --cyan:#38bdf8; --green:#34d399;
+    --red:#fb7185; --amber:#fbbf24; --violet:#a78bfa; --cg:#8dc63f;
+    --mono:'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter, -apple-system, BlinkMacSystemFont, sans-serif; background:var(--bg); color:var(--text); }
+  .wrap { max-width:1360px; margin:0 auto; padding:22px 24px 48px; }
+  .topbar { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:16px; border-bottom:1px solid var(--border); padding-bottom:14px; }
+  h1 { margin:0; font-size:24px; letter-spacing:-0.02em; }
+  h1 span { color:var(--cyan); }
+  .sub { color:var(--muted); font-size:13px; margin-top:4px; }
+  .pill { font-family:var(--mono); font-size:11.5px; padding:5px 10px; border-radius:999px; background:var(--card2); border:1px solid var(--border); color:var(--muted); }
+  .pill b { color:var(--green); }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:15px; display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .input-row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .addr-input { flex:1; min-width:260px; background:#080e1c; border:1px solid var(--border); border-radius:9px; padding:10px 13px; color:#fff; font-family:var(--mono); font-size:13px; }
+  .addr-input:focus { outline:none; border-color:var(--cyan); }
+  .btn { background:linear-gradient(135deg,#0ea5e9,#22c55e); color:#04111d; border:none; border-radius:9px; padding:10px 16px; font-weight:700; font-size:13px; cursor:pointer; }
+  .btn-ghost { background:var(--card2); color:var(--text); border:1px solid var(--border); border-radius:9px; padding:9px 14px; font-weight:600; font-size:12.5px; cursor:pointer; }
+  .btn-ghost:hover { border-color:var(--cyan); color:#fff; }
+  .preset-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:14px; }
+  .kpi-box { background:var(--card2); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .kpi-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; }
+  .kpi-val { font-family:var(--mono); font-size:24px; font-weight:800; margin-top:4px; }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; }
+  th { text-align:left; color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase; padding:8px; border-bottom:1px solid var(--border); }
+  td { padding:9px 8px; border-bottom:1px solid rgba(30,44,72,.55); }
+  .num { text-align:right; font-family:var(--mono); }
+  .badge { font-family:var(--mono); font-size:11px; padding:2px 8px; border-radius:6px; display:inline-block; white-space:nowrap; }
+  .b-ok { background:rgba(52,211,153,.14); color:var(--green); border:1px solid rgba(52,211,153,.35); }
+  .b-warn { background:rgba(251,191,36,.14); color:var(--amber); border:1px solid rgba(251,191,36,.35); }
+  .b-bad { background:rgba(251,113,133,.14); color:var(--red); border:1px solid rgba(251,113,133,.35); }
+  .trace-list { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .trace-chip { font-family:var(--mono); font-size:11px; padding:3px 8px; border-radius:6px; background:var(--card2); border:1px solid var(--border); color:var(--muted); }
+  footer { margin-top:22px; text-align:center; color:var(--muted); font-size:12px; }
+  footer a { color:var(--cg); font-weight:700; text-decoration:none; }
+  @media (max-width:900px) { .kpi-grid { grid-template-columns:repeat(2,1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>Arcanum <span>Wallet X-Ray</span></h1>
+      <div class="sub">Solana Consumer Wallet — Live Priced Holdings, Exit Liquidity Reality Check &amp; Wallet Health Score.</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span class="pill">Track: <b>Consumer Apps</b></span>
+      <span class="pill" id="ts-pill">UTC —</span>
+    </div>
+  </div>
+
+  <div id="auth-banner" style="display:none;margin-bottom:14px;padding:12px 16px;border-radius:10px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.45);color:#fecaca;font-size:13px;font-weight:600;"></div>
+
+  <div class="card">
+    <div class="input-row">
+      <input id="wallet-input" class="addr-input" placeholder="Paste any Solana wallet address..." value="4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs" />
+      <button class="btn" onclick="loadWallet()">X-Ray Wallet</button>
+      <button class="btn-ghost" id="phantom-btn" onclick="connectPhantom()">Connect Phantom</button>
+      <button class="btn-ghost" id="share-btn" onclick="copyWalletCard(this)">Copy X-Ray Card</button>
+    </div>
+    <div class="preset-row">
+      <span style="font-size:12px;color:var(--muted);">Try a real wallet:</span>
+      <button class="btn-ghost" style="padding:5px 10px;font-size:11.5px;" onclick="pickPreset('4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs')">xStocks Trader (4gtn...uAJs)</button>
+      <button class="btn-ghost" style="padding:5px 10px;font-size:11.5px;" onclick="pickPreset('BAmrEKjoF5HZjhWtkkMLtgGRQ4WXRKtn7YSxpDUpkh5y')">Arcanum Treasury (BAmr...kh5y)</button>
+    </div>
+  </div>
+
+  <div class="card" id="hero-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="badge" style="background:rgba(167,139,250,.18);color:var(--violet);border:1px solid rgba(167,139,250,.4);">SOLANA</span>
+        <span id="hero-addr" style="font-family:var(--mono);font-size:13px;color:var(--text);">—</span>
+        <button class="btn-ghost" style="padding:3px 9px;font-size:11px;" id="copy-addr-btn" onclick="copyAddress(this)">Copy</button>
+        <a id="explorer-link" href="#" target="_blank" rel="noopener" style="font-size:12px;color:var(--green);text-decoration:none;font-weight:600;">Explorer ↗</a>
+      </div>
+      <span class="pill" id="filter-pill">Excludes &lt;$10K pool liquidity</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">Trusted Total Value</div>
+    <div style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:4px 0 12px;">
+      <div id="hero-total" style="font-family:var(--mono);font-size:36px;font-weight:800;color:#fff;">—</div>
+      <div id="hero-24h" style="font-family:var(--mono);font-size:14px;font-weight:700;">—</div>
+    </div>
+    <div id="alloc-bar" style="display:flex;height:9px;border-radius:99px;overflow:hidden;background:#080e1c;border:1px solid var(--border);margin-bottom:8px;"></div>
+    <div id="alloc-legend" style="display:flex;flex-wrap:wrap;gap:12px;font-size:12px;font-family:var(--mono);color:var(--muted);"></div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;">
+    <div class="card" style="margin-bottom:0;">
+      <div class="kpi-label">Profit and Loss</div>
+      <div id="pnl-unreal" class="kpi-val" style="margin:6px 0 4px;">—</div>
+      <div id="pnl-sub" style="font-size:12px;color:var(--muted);font-family:var(--mono);">Loading PnL...</div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+      <div class="kpi-label">Tokenized Stocks &amp; Gold (Exact Address Match)</div>
+      <div id="rwa-val" class="kpi-val" style="margin:6px 0 4px;color:var(--cyan);">—</div>
+      <div id="rwa-sub" style="font-size:12px;color:var(--muted);font-family:var(--mono);">Checking RWA index...</div>
+    </div>
+    <div class="card" style="margin-bottom:0;">
+      <div class="kpi-label">Safety Checks</div>
+      <div id="safe-val" class="kpi-val" style="margin:6px 0 4px;">—</div>
+      <div id="safe-sub" style="font-size:12px;color:var(--muted);font-family:var(--mono);">Checking mint/freeze/holders/GT...</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi-box"><div class="kpi-label">Total Wallet Value</div><div class="kpi-val" id="k-total">—</div></div>
+    <div class="kpi-box"><div class="kpi-label">Wallet Health Score</div><div class="kpi-val" id="k-health">—</div></div>
+    <div class="kpi-box"><div class="kpi-label">Priced Holdings</div><div class="kpi-val" id="k-count">—</div></div>
+    <div class="kpi-box"><div class="kpi-label">Exit Liquidity Traps</div><div class="kpi-val" id="k-traps">—</div></div>
+  </div>
+
+  <div class="card">
+    <h2><span>Holdings &amp; Exit Liquidity Reality Check</span><span class="pill" id="addr-pill">—</span></h2>
+    <table>
+      <thead><tr><th>Asset</th><th class="num">Balance</th><th class="num">Price</th><th class="num">Value (USD)</th><th class="num">24h</th><th class="num">PnL (Real / Unr)</th><th class="num">Pool Liq</th><th>Safety</th><th>Exit Reality</th></tr></thead>
+      <tbody id="holdings-rows"><tr><td colspan="9" style="color:var(--muted)">Loading wallet balances...</td></tr></tbody>
+    </table>
+    <div id="excluded-wrap" style="margin-top:10px;display:none;">
+      <button class="btn-ghost" id="excluded-toggle" style="font-size:12px;padding:6px 12px;" onclick="toggleExcluded()">Show filtered tokens</button>
+      <div id="excluded-table" style="display:none;margin-top:8px;"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span>CoinGecko API X-Ray (Server-Side Provenance)</span><span class="pill">Key kept server-side</span></h2>
+    <div class="trace-list" id="trace-list"></div>
+  </div>
+
+  <footer>
+    Not financial advice. Data may be delayed. Powered by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko API</a>.
+  </footer>
+</div>
+
+<script>
+const fmtUsd = (n) => {
+  if (!n && n !== 0) return '—';
+  if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return '$' + (n / 1e3).toFixed(1) + 'K';
+  return '$' + Number(n).toFixed(2);
+};
+const fmtPx = (n) => '$' + Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 6 : 2 });
+
+function showBanner(msg) {
+  const b = document.getElementById('auth-banner');
+  b.textContent = msg || '';
+  b.style.display = msg ? 'block' : 'none';
+}
+
+function pickPreset(addr) {
+  document.getElementById('wallet-input').value = addr;
+  async function toggleRow(rowId, mint) {
+  const tr = document.getElementById(rowId);
+  if (!tr) return;
+  const open = tr.style.display !== 'none';
+  tr.style.display = open ? 'none' : 'table-row';
+  if (open) return;
+  const chEl = document.getElementById(rowId + '_chart');
+  if (!chEl || chEl.dataset.loaded) return;
+  chEl.textContent = 'Loading 7d OHLCV...';
+  try {
+    const r = await fetch('/api/xray/ohlcv/' + encodeURIComponent(mint));
+    const d = await r.json();
+    const pts = d.points || [];
+    if (!d.ok || pts.length < 2) { chEl.textContent = 'No 7d OHLCV data available.'; return; }
+    chEl.dataset.loaded = '1';
+    const vals = pts.map(p => p[1]);
+    const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
+    const chg = vals[0] > 0 ? ((vals[vals.length - 1] - vals[0]) / vals[0]) * 100 : 0;
+    const col = chg >= 0 ? '#34d399' : '#fb7185';
+    const W = 260, H = 74;
+    const coords = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 6 - ((p[1] - lo) / span) * (H - 12)).toFixed(1)}`);
+    chEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:74px;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/></svg>
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-top:4px;"><span>Low ${fmtPx(lo)} · High ${fmtPx(hi)}</span><b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% 7d</b></div>`;
+  } catch { chEl.textContent = 'Error loading 7d chart.'; }
+}
+
+loadWallet();
+}
+
+async function connectPhantom() {
+  const p = window.solana || (window.phantom && window.phantom.solana);
+  if (!p || !p.isPhantom) {
+    showBanner('Phantom wallet extension not detected — paste any Solana address above to inspect it.');
+    return;
+  }
+  try {
+    const resp = await p.connect();
+    const pub = resp.publicKey.toString();
+    document.getElementById('wallet-input').value = pub;
+    document.getElementById('phantom-btn').textContent = `Connected: ${pub.slice(0,4)}...${pub.slice(-4)}`;
+    showBanner('');
+    async function toggleRow(rowId, mint) {
+  const tr = document.getElementById(rowId);
+  if (!tr) return;
+  const open = tr.style.display !== 'none';
+  tr.style.display = open ? 'none' : 'table-row';
+  if (open) return;
+  const chEl = document.getElementById(rowId + '_chart');
+  if (!chEl || chEl.dataset.loaded) return;
+  chEl.textContent = 'Loading 7d OHLCV...';
+  try {
+    const r = await fetch('/api/xray/ohlcv/' + encodeURIComponent(mint));
+    const d = await r.json();
+    const pts = d.points || [];
+    if (!d.ok || pts.length < 2) { chEl.textContent = 'No 7d OHLCV data available.'; return; }
+    chEl.dataset.loaded = '1';
+    const vals = pts.map(p => p[1]);
+    const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
+    const chg = vals[0] > 0 ? ((vals[vals.length - 1] - vals[0]) / vals[0]) * 100 : 0;
+    const col = chg >= 0 ? '#34d399' : '#fb7185';
+    const W = 260, H = 74;
+    const coords = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 6 - ((p[1] - lo) / span) * (H - 12)).toFixed(1)}`);
+    chEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:74px;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/></svg>
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-top:4px;"><span>Low ${fmtPx(lo)} · High ${fmtPx(hi)}</span><b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% 7d</b></div>`;
+  } catch { chEl.textContent = 'Error loading 7d chart.'; }
+}
+
+loadWallet();
+  } catch (e) {
+    showBanner('Phantom connection cancelled.');
+  }
+}
+
+function copyAddress(btn) {
+  const addr = document.getElementById('wallet-input').value.trim();
+  if (!addr) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(addr).catch(() => {});
+  if (btn) { const o = btn.textContent; btn.textContent = 'Copied ✓'; setTimeout(() => { btn.textContent = o; }, 1800); }
+}
+
+let lastWalletData = null;
+
+function copyWalletCard(btn) {
+  if (!lastWalletData || !lastWalletData.ok) return;
+  const d = lastWalletData;
+  const h = d.health || {}, pnl = d.pnl || {}, rwa = d.rwa || {};
+  const traps = (d.holdings || []).filter(x => x.exit_risk === 'trapped');
+  const lines = [
+    `🔎 Arcanum Wallet X-Ray (${d.address.slice(0,4)}...${d.address.slice(-4)} on @solana)`,
+    `• Trusted Total: ${fmtUsd(d.total_usd)} (${d.change_24h_pct >= 0 ? '+' : ''}${d.change_24h_pct}% 24h) | Filtered ${d.excluded_count || 0} illiquid/spam`,
+    `• Wallet Health: ${h.score}/100 (Grade ${h.grade}) | Exit Liquidity Traps: ${h.trapped_count || 0}${traps.length ? ` (${traps.map(t => `${t.symbol} ${t.bag_of_pool_pct}% of pool`).join(', ')})` : ''}`,
+    `• All-Time PnL: Realized ${pnl.realized_usd >= 0 ? '+' : '-'}${fmtUsd(Math.abs(pnl.realized_usd || 0))} | Unrealized ${pnl.unrealized_usd >= 0 ? '+' : '-'}${fmtUsd(Math.abs(pnl.unrealized_usd || 0))}`,
+    `• Tokenized RWAs: ${fmtUsd(rwa.value_usd || 0)} (${rwa.wallet_pct || 0}% of wallet)`,
+    `Data powered by @coingecko_api`
+  ];
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(lines.join('\n')).catch(() => {});
+  if (btn) { const o = btn.textContent; btn.textContent = 'Copied Card ✓'; setTimeout(() => { btn.textContent = o; }, 2200); }
+}
+
+function toggleExcluded() {
+  const el = document.getElementById('excluded-table');
+  const btn = document.getElementById('excluded-toggle');
+  if (!el || !btn) return;
+  const open = el.style.display !== 'none';
+  el.style.display = open ? 'none' : 'block';
+  btn.textContent = open ? `Show ${lastWalletData?.excluded_count || 0} filtered (low liquidity / look-alike)` : 'Hide filtered tokens';
+}
+
+async function loadWallet() {
+  const addr = document.getElementById('wallet-input').value.trim();
+  if (!addr) return;
+  document.getElementById('holdings-rows').innerHTML = '<tr><td colspan="7" style="color:var(--muted)">Scanning Solana wallet...</td></tr>';
+  const r = await fetch('/api/xray/wallet/' + encodeURIComponent(addr));
+  const d = await r.json();
+  if (!r.ok || !d.ok) {
+    showBanner(d.detail || d.error || 'CoinGecko Analyst key required for /onchain/wallets endpoints');
+    document.getElementById('holdings-rows').innerHTML = '';
+    return;
+  }
+  showBanner('');
+  lastWalletData = d;
+  document.getElementById('ts-pill').textContent = 'UTC ' + (d.scanned_at || '').slice(11, 19);
+  document.getElementById('addr-pill').textContent = `${addr.slice(0,6)}...${addr.slice(-4)}`;
+  document.getElementById('hero-addr').textContent = `${addr.slice(0,4)}...${addr.slice(-4)}`;
+  document.getElementById('explorer-link').href = `https://solscan.io/account/${addr}`;
+  document.getElementById('filter-pill').textContent = `Filtered ${d.excluded_count || 0} illiquid/spam (<$10K pool liq)`;
+  document.getElementById('hero-total').textContent = '$' + Number(d.total_usd || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cUsd = d.change_24h_usd || 0, cPct = d.change_24h_pct || 0;
+  const h24 = document.getElementById('hero-24h');
+  h24.style.color = cUsd >= 0 ? 'var(--green)' : 'var(--red)';
+  h24.textContent = `${cUsd >= 0 ? '+' : '-'}$${Math.abs(cUsd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${cPct >= 0 ? '+' : ''}${cPct}%) 24h`;
+  const palette = ['#34d399', '#a78bfa', '#38bdf8', '#fbbf24', '#fb7185', '#2dd4bf', '#818cf8'];
+  const topAlloc = (d.holdings || []).slice(0, 7);
+  document.getElementById('alloc-bar').innerHTML = topAlloc.map((x, i) => `<div style="width:${Math.max(0.5, x.alloc_pct || 0)}%;background:${palette[i % palette.length]};" title="${x.symbol}: ${x.alloc_pct}%"></div>`).join('');
+  document.getElementById('alloc-legend').innerHTML = topAlloc.map((x, i) => `<span><span style="color:${palette[i % palette.length]}">■</span> <b style="color:var(--text)">${x.symbol}</b> ${x.alloc_pct}%</span>`).join('');
+  const pnl = d.pnl || {};
+  const uPnl = pnl.unrealized_usd || 0, rPnl = pnl.realized_usd || 0;
+  const puEl = document.getElementById('pnl-unreal');
+  puEl.style.color = uPnl >= 0 ? 'var(--green)' : 'var(--red)';
+  puEl.textContent = `${uPnl >= 0 ? '+' : '-'}${fmtUsd(Math.abs(uPnl))}`;
+  document.getElementById('pnl-sub').innerHTML = `Unrealized · realized <b style="color:${rPnl >= 0 ? 'var(--green)' : 'var(--red)'}">${rPnl >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rPnl))}</b> on ${pnl.total_assets_traded || 0} assets`;
+
+  const rwa = d.rwa || {};
+  document.getElementById('rwa-val').textContent = fmtUsd(rwa.value_usd || 0);
+  document.getElementById('rwa-sub').textContent = rwa.count ? `${rwa.count} assets · ${(rwa.issuers || []).join(', ') || 'RWA'} · ${rwa.wallet_pct}% of wallet` : 'No tokenized stocks or gold detected';
+
+  const sf = d.safety || {};
+  document.getElementById('safe-val').textContent = `${sf.checked || 0} checked`;
+  document.getElementById('safe-sub').textContent = `${sf.with_flags || 0} with review flags (mint/freeze/top-10/GT)`;
+
+  document.getElementById('k-total').textContent = fmtUsd(d.total_usd);
+  const h = d.health || {};
+  document.getElementById('k-health').innerHTML = `<span style="color:${h.score >= 70 ? 'var(--green)' : 'var(--amber)'}">${h.score ?? 0}/100 (${h.grade || '—'})</span>`;
+  document.getElementById('k-count').textContent = String(d.holding_count || 0);
+  document.getElementById('k-traps').innerHTML = `<span style="color:${(h.trapped_count || 0) > 0 ? 'var(--red)' : 'var(--green)'}">${h.trapped_count || 0}</span>`;
+
+  const rows = d.holdings || [];
+  document.getElementById('holdings-rows').innerHTML = rows.length
+    ? rows.map(x => {
+        const badge = x.exit_risk === 'liquid'
+          ? `<span class="badge b-ok">Liquid (${x.bag_of_pool_pct}% of pool)</span>`
+          : (x.exit_risk === 'slippage_risk'
+              ? `<span class="badge b-warn">Slippage (${x.bag_of_pool_pct}% of pool)</span>`
+              : `<span class="badge b-bad">${x.exit_risk === 'trapped' ? 'Exit Trap' : 'No Pool Liq'}</span>`);
+        const rwaTag = x.is_rwa ? ` <span class="badge" style="background:rgba(56,189,248,.14);color:var(--cyan);border:1px solid rgba(56,189,248,.35);" title="Exact contract address match: ${x.rwa_issuer}">RWA · ${x.rwa_issuer}</span>` : '';
+        const logo = x.image_url ? `<img src="${x.image_url}" alt="" style="width:20px;height:20px;border-radius:50%;vertical-align:middle;margin-right:7px;object-fit:cover;" onerror="this.style.display='none'"/>` : '';
+        const rp = x.realized_pnl_usd, up = x.unrealized_pnl_usd;
+        const pnlCell = (rp === null && up === null) ? '<span style="color:var(--muted)">—</span>' : `${rp !== null ? `<span style="color:${rp >= 0 ? 'var(--green)' : 'var(--red)'}">${rp >= 0 ? '+' : '-'}${fmtUsd(Math.abs(rp))}</span>` : '—'} / ${up !== null ? `<span style="color:${up >= 0 ? 'var(--green)' : 'var(--red)'}">${up >= 0 ? '+' : '-'}${fmtUsd(Math.abs(up))}</span>` : '—'}`;
+        const safeCell = !x.safety_checked ? '<span style="color:var(--muted)">—</span>' : (x.safety_flags && x.safety_flags.length ? `<span class="badge b-warn" title="${x.safety_flags.join(', ')}">GT ${x.gt_score ?? '?'} · ${x.safety_flags.length} flag${x.safety_flags.length > 1 ? 's' : ''}</span>` : `<span class="badge b-ok">GT ${x.gt_score ?? '?'} · Clean</span>`);
+        const rowId = 'exp_' + x.address.replace(/[^a-zA-Z0-9]/g, '');
+        return `<tr style="cursor:pointer;" onclick="toggleRow('${rowId}', '${x.address}')" title="Click to expand 7d price chart &amp; details">
+          <td>${logo}<b>${x.symbol}</b>${rwaTag} <span style="color:var(--muted);font-size:11px;">▾</span><br><span style="color:var(--muted);font-size:11px;">${x.name}</span></td>
+          <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
+          <td class="num">${fmtPx(x.price_usd)}</td>
+          <td class="num"><b>${fmtUsd(x.value_usd)}</b></td>
+          <td class="num" style="color:${x.change_24h_pct >= 0 ? 'var(--green)' : 'var(--red)'}">${x.change_24h_pct >= 0 ? '+' : ''}${x.change_24h_pct}%</td>
+          <td class="num" style="font-size:11.5px;">${pnlCell}</td>
+          <td class="num">${fmtUsd(x.pool_liquidity_usd)}</td>
+          <td>${safeCell}</td>
+          <td>${badge}</td>
+        </tr>
+        <tr id="${rowId}" style="display:none;background:#080e1c;">
+          <td colspan="9" style="padding:12px;">
+            <div style="display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:10px;">
+              <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px;">
+                <div class="kpi-label" style="margin-bottom:6px;">Price, Last 7 Days (4h OHLCV)</div>
+                <div id="${rowId}_chart" style="font-size:11.5px;color:var(--muted);">Click to load 7d chart...</div>
+              </div>
+              <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;">
+                <div class="kpi-label" style="margin-bottom:6px;">Safety Checks</div>
+                <div>GT Score: <b style="color:var(--green)">${x.gt_score ?? 'n/a'}/100</b></div>
+                <div>Top-10 Holders: <b>${x.top_10_pct !== null ? x.top_10_pct + '%' : 'n/a'}</b></div>
+                <div>Holders: <b>${x.holder_count ? Number(x.holder_count).toLocaleString() : 'n/a'}</b></div>
+                <div>Mint / Freeze: <b>${x.mint_authority ? 'Yes' : 'No'} / ${x.freeze_authority ? 'Yes' : 'No'}</b></div>
+              </div>
+              <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;">
+                <div class="kpi-label" style="margin-bottom:6px;">Your Trades</div>
+                <div>Avg Buy: <b>${x.avg_buy_usd ? fmtPx(x.avg_buy_usd) : '—'}</b></div>
+                <div>Avg Sell: <b>${x.avg_sell_usd ? fmtPx(x.avg_sell_usd) : '—'}</b></div>
+                <div>Buys / Sells: <b>${x.buys || 0} / ${x.sells || 0}</b></div>
+              </div>
+              <div style="background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:10px;font-size:12px;">
+                <div class="kpi-label" style="margin-bottom:6px;">Market &amp; Links</div>
+                <div>Pool Liq: <b>${fmtUsd(x.pool_liquidity_usd)}</b></div>
+                <div>Bag % of Pool: <b>${x.bag_of_pool_pct}%</b></div>
+                <div style="margin-top:6px;display:flex;gap:8px;">
+                  <a href="https://www.geckoterminal.com/solana/tokens/${x.address}" target="_blank" rel="noopener" style="color:var(--green);text-decoration:none;">GeckoTerminal ↗</a>
+                  <a href="https://solscan.io/token/${x.address}" target="_blank" rel="noopener" style="color:var(--cyan);text-decoration:none;">Solscan ↗</a>
+                </div>
+              </div>
+            </div>
+          </td>
+        </tr>`;
+      }).join('')
+    : '<tr><td colspan="9" style="color:var(--muted)">No priced holdings found for this wallet.</td></tr>';
+
+  const ex = d.excluded_holdings || [];
+  const exWrap = document.getElementById('excluded-wrap');
+  if (ex.length) {
+    exWrap.style.display = 'block';
+    document.getElementById('excluded-toggle').textContent = `Show ${ex.length} filtered (low liquidity / look-alike)`;
+    document.getElementById('excluded-table').style.display = 'none';
+    document.getElementById('excluded-table').innerHTML = `<table>
+      <thead><tr><th>Filtered Asset</th><th class="num">Balance</th><th class="num">Reported Value</th><th class="num">Pool Liq</th><th>Reason</th></tr></thead>
+      <tbody>${ex.map(x => `<tr>
+        <td><b>${x.symbol}</b> <span style="color:var(--muted);font-size:11px;">${x.name}</span></td>
+        <td class="num">${Number(x.balance).toLocaleString('en-US', { maximumFractionDigits: 4 })}</td>
+        <td class="num" style="text-decoration:line-through;color:var(--muted)">${x.value_usd > 0 ? fmtUsd(x.value_usd) : '—'}</td>
+        <td class="num">${fmtUsd(x.pool_liquidity_usd)}</td>
+        <td><span class="badge b-warn">${x.pool_liquidity_usd > 0 ? 'Low liquidity (<$10K)' : 'Unpriced / look-alike'}</span></td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  } else {
+    exWrap.style.display = 'none';
+  }
+
+  document.getElementById('trace-list').innerHTML = (d.api_calls || []).map(c =>
+    `<span class="trace-chip">[${c.id}] ${c.label} · HTTP ${c.status} (${c.latency_ms}ms)</span>`
+  ).join('');
+}
+
+async function toggleRow(rowId, mint) {
+  const tr = document.getElementById(rowId);
+  if (!tr) return;
+  const open = tr.style.display !== 'none';
+  tr.style.display = open ? 'none' : 'table-row';
+  if (open) return;
+  const chEl = document.getElementById(rowId + '_chart');
+  if (!chEl || chEl.dataset.loaded) return;
+  chEl.textContent = 'Loading 7d OHLCV...';
+  try {
+    const r = await fetch('/api/xray/ohlcv/' + encodeURIComponent(mint));
+    const d = await r.json();
+    const pts = d.points || [];
+    if (!d.ok || pts.length < 2) { chEl.textContent = 'No 7d OHLCV data available.'; return; }
+    chEl.dataset.loaded = '1';
+    const vals = pts.map(p => p[1]);
+    const lo = Math.min(...vals), hi = Math.max(...vals), span = (hi - lo) || 1;
+    const chg = vals[0] > 0 ? ((vals[vals.length - 1] - vals[0]) / vals[0]) * 100 : 0;
+    const col = chg >= 0 ? '#34d399' : '#fb7185';
+    const W = 260, H = 74;
+    const coords = pts.map((p, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 6 - ((p[1] - lo) / span) * (H - 12)).toFixed(1)}`);
+    chEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:74px;display:block;"><polyline fill="none" stroke="${col}" stroke-width="2" points="${coords.join(' ')}"/></svg>
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:10.5px;margin-top:4px;"><span>Low ${fmtPx(lo)} · High ${fmtPx(hi)}</span><b style="color:${col}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}% 7d</b></div>`;
+  } catch { chEl.textContent = 'Error loading 7d chart.'; }
+}
+
+loadWallet();
+</script>
+</body>
+</html>
