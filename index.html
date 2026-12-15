@@ -70,9 +70,10 @@
     <div class="input-row">
       <input id="wallet-input" class="addr-input" placeholder="Paste any Solana wallet address..." value="4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs" />
       <button class="btn" onclick="loadWallet()">X-Ray Wallet</button>
-      <button class="btn-ghost" id="phantom-btn" onclick="connectPhantom()">Connect Phantom</button>
+      <button class="btn-ghost" id="phantom-btn" onclick="openWalletPicker()">Connect Wallet</button>
       <button class="btn-ghost" id="share-btn" onclick="copyWalletCard(this)">Copy X-Ray Card</button>
     </div>
+    <div id="wallet-picker" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:#080e1c;border:1px solid var(--border);gap:8px;flex-wrap:wrap;align-items:center;"></div>
     <div class="preset-row">
       <span style="font-size:12px;color:var(--muted);">Try a real wallet:</span>
       <button class="btn-ghost" style="padding:5px 10px;font-size:11.5px;" onclick="pickPreset('4gtnFprfzM2CRtRZeh8BuscNFTKvkvF4Cfzb1uneuAJs')">xStocks Trader (4gtn...uAJs)</button>
@@ -185,26 +186,55 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
 }
 
-async function connectPhantom() {
+function getDetectedWallets() {
+  const list = [];
+  if (window.phantom && window.phantom.solana) list.push({ name: 'Phantom', provider: window.phantom.solana });
+  else if (window.solana && window.solana.isPhantom) list.push({ name: 'Phantom', provider: window.solana });
+  if (window.solflare && window.solflare.isSolflare) list.push({ name: 'Solflare', provider: window.solflare });
+  if (window.backpack && window.backpack.solana) list.push({ name: 'Backpack', provider: window.backpack.solana });
+  if (window.coinbaseSolana) list.push({ name: 'Coinbase Wallet', provider: window.coinbaseSolana });
+  if (!list.length && window.solana && typeof window.solana.connect === 'function') {
+    list.push({ name: 'Solana Wallet', provider: window.solana });
+  }
+  return list;
+}
+
+function openWalletPicker() {
+  const picker = document.getElementById('wallet-picker');
+  const detected = getDetectedWallets();
   const b = document.getElementById('auth-banner');
-  b.textContent = 'Attempting to connect to Phantom wallet...';
-  b.style.display = 'block';
-  const p = (window.phantom && window.phantom.solana) || (window.solana && window.solana.isPhantom ? window.solana : null);
-  if (!p) {
-    b.innerHTML = 'Attempted Phantom connect — Phantom wallet not found in this browser. <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;margin-left:6px;">Install Phantom Wallet ↗</a> (or paste any Solana address below).';
+  if (!detected.length) {
+    picker.style.display = 'none';
+    b.innerHTML = 'No Solana wallet extension detected in this browser — install <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Phantom ↗</a>, <a href="https://solflare.com/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Solflare ↗</a>, or <a href="https://backpack.app/downloads" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Backpack ↗</a>, or paste any Solana address below.';
+    b.style.display = 'block';
     return;
   }
+  picker.style.display = 'flex';
+  picker.innerHTML = `<span style="font-size:11.5px;color:var(--muted);">Choose wallet:</span>` + detected.map((w, i) =>
+    `<button class="btn-ghost" style="padding:5px 10px;font-size:11.5px;" onclick="connectDetectedWallet(${i})">${escHtml(w.name)}</button>`
+  ).join('') + `<button class="btn-ghost" style="padding:4px 8px;font-size:11px;margin-left:auto;" onclick="document.getElementById('wallet-picker').style.display='none'">✕</button>`;
+}
+
+async function connectDetectedWallet(idx) {
+  const detected = getDetectedWallets();
+  const chosen = detected[idx];
+  if (!chosen) return;
+  const b = document.getElementById('auth-banner');
+  b.textContent = `Attempting to connect to ${chosen.name}...`;
+  b.style.display = 'block';
   try {
-    const resp = await p.connect({ onlyIfTrusted: false });
-    const pub = (resp && resp.publicKey ? resp.publicKey : p.publicKey).toString();
+    const resp = await chosen.provider.connect();
+    const pk = (resp && resp.publicKey) ? resp.publicKey : chosen.provider.publicKey;
+    const pub = pk.toString();
     document.getElementById('wallet-input').value = pub;
-    document.getElementById('phantom-btn').textContent = `Connected: ${pub.slice(0,4)}...${pub.slice(-4)}`;
+    document.getElementById('phantom-btn').textContent = `${chosen.name}: ${pub.slice(0,4)}...${pub.slice(-4)}`;
+    document.getElementById('wallet-picker').style.display = 'none';
     showBanner('');
-    showToast(`Connected Phantom: ${pub.slice(0,4)}...${pub.slice(-4)} ✓`);
+    showToast(`Connected ${chosen.name}: ${pub.slice(0,4)}...${pub.slice(-4)} ✓`);
     loadWallet();
   } catch (e) {
-    const msg = escHtml((e && e.message) ? e.message : 'Phantom connection cancelled.');
-    b.innerHTML = `Attempted Phantom connect — ${msg}. Unlock Phantom, <a href="https://phantom.app/download" target="_blank" rel="noopener" style="color:#38bdf8;text-decoration:underline;">Install Phantom Wallet ↗</a>, or paste any Solana address below.`;
+    const msg = escHtml((e && e.message) ? e.message : 'Connection cancelled.');
+    b.innerHTML = `Attempted ${escHtml(chosen.name)} connect — ${msg}. Unlock your wallet or paste any Solana address below.`;
     b.style.display = 'block';
   }
 }
